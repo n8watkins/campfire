@@ -453,14 +453,24 @@ function begin(m) {
     }, 620);
   } else {
     if (was && !me.out) wake(m.at); // the bear left while you were away
+    if (!was && me.out) lights('The bear got you while your connection was gone.');
     if (me.hold === 'log' && !m.log) hold('');
-    if (me.seat >= 0) G.net.send({ t: 'sit', i: me.seat });
+    G.net.send(me.seat >= 0 ? { t: 'sit', i: me.seat } : { t: 'up' }); // you may have got up without them hearing
     me.key = ''; // say where you are now, even if you haven't moved and nobody is looking at this page
     send(1);
-    if (m.v === G.v) G.net.told && ui.say("You're back in camp.");
-    else ui.say('The camp just got an update. Reload the page when it suits you.', 9000);
+    ui.stay = '';
+    if (G.net.told) ui.say("You're back in camp.");
+    // once everybody else has finished walking back in, or their names cover it
+    if (m.v !== G.v)
+      setTimeout(() => ui.say('The camp just got an update. Reload the page when it suits you.', 9000), 5000);
   }
   G.v ??= m.v;
+}
+/** the bear has you */
+function lights(why) {
+  hold('');
+  me.seat = -1;
+  ui.black(true, why);
 }
 /** on your feet again by your tent */
 function wake(at) {
@@ -522,7 +532,7 @@ function onNet(k, a, b, c, d, e) {
       begin(a);
       break;
     case 'lost':
-      ui.say('Lost the camp. Finding the way back…', 1e8); // until it's found
+      ui.say('Lost the camp. Finding the way back…', Infinity);
       break;
     case 'state':
       if (a !== me.id) G.R.get(a)?.push(b, c);
@@ -1772,21 +1782,35 @@ function wakeSound() {
   if (G.phase === 'camp' && !snd.ready)
     snd
       .start()
-      .then(() => G.jam.S && G.jam.sound())
+      .then(() => {
+        if (G.micErr === NOSOUND) {
+          G.micErr = '';
+          if (store.get('voice') === '1' && !G.voice.live) toggleMic(); // it had to wait for the sound
+        }
+        return G.jam.S && G.jam.sound();
+      })
       .catch(() => {});
   if (snd.ctx && snd.ctx.state !== 'running' && snd.ctx.state !== 'closed') snd.ctx.resume();
 }
 /** after a call, an iPhone can say the sound is running while its clock stands still. Off and on again brings it back */
-function stuckSound() {
+let listening = false;
+async function stuckSound() {
   const c = snd.ctx,
     t = c?.currentTime;
-  if (c?.state !== 'running' || !t) return;
-  setTimeout(() => {
-    if (!document.hidden && c.state === 'running' && c.currentTime === t)
-      c.suspend()
-        .then(() => c.resume())
-        .catch(() => {});
-  }, 400);
+  if (listening || c?.state !== 'running' || !t) return;
+  listening = true;
+  let still = true;
+  // three looks, because a page that was busy for a moment hears about the time late
+  for (let i = 0; i < 3 && still; i++) {
+    await new Promise(r => setTimeout(r, 200));
+    still = !document.hidden && c.state === 'running' && c.currentTime === t;
+  }
+  listening = false;
+  if (still)
+    c.suspend().then(
+      () => c.resume(),
+      () => {},
+    );
 }
 addEventListener('pointerdown', wakeSound);
 addEventListener('pointerup', () => {
@@ -1815,7 +1839,7 @@ document.addEventListener(
 addEventListener('click', e => e.detail && e.target.closest?.('#hud button')?.blur());
 addEventListener('nopicture', () => {
   const t = 'The picture stopped. Close your browser and open the camp again.';
-  if (G.phase === 'camp') ui.say(t, 1e8);
+  if (G.phase === 'camp') ui.say(t, Infinity);
   else $('#lead').textContent = t;
 });
 load().catch(fail);

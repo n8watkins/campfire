@@ -1,0 +1,111 @@
+// What you did, and what happened to you, while your line was gone.
+import { seat } from './jam.mjs';
+export default async X => {
+  const ok = (n, v, note = '') =>
+      console.log(v ? 'PASS' : 'FAIL', n, typeof note === 'string' ? note : JSON.stringify(note)),
+    o = { w: 480, h: 300 },
+    [a, b] = await Promise.all([
+      // the first try at loading the sound fails
+      X.player('Robin', {
+        ...o,
+        av: 0,
+        init: () => {
+          const add = AudioWorklet.prototype.addModule;
+          let n = 0;
+          AudioWorklet.prototype.addModule = function (...x) {
+            return n++ ? add.apply(this, x) : Promise.reject(new Error('cut off'));
+          };
+        },
+      }),
+      X.player('Sam', { ...o, av: 5 }),
+    ]);
+  const says = p =>
+      p.evaluate(() => {
+        const e = document.querySelector('#say');
+        return e.classList.contains('on') ? e.textContent : '';
+      }),
+    until = (p, f, ms = 12000) =>
+      p.waitForFunction(f, null, { timeout: ms }).then(
+        () => true,
+        () => false,
+      ),
+    // nothing gets out and nothing comes in, and nobody is told
+    cut = p =>
+      p.evaluate(() => {
+        const w = G.net.ws;
+        w.send = w.close = () => {};
+        w.onmessage = w.onclose = null;
+        G.net.real = G.net.open;
+        G.net.open = () => {};
+        G.net.lose();
+      }),
+    mend = p =>
+      p.evaluate(() => {
+        G.net.open = G.net.real;
+        G.net.open();
+      });
+  await a.evaluate(() => (document.querySelector('#voice').checked = true));
+  await a.fill('#name', 'Robin');
+  await a.click('#go');
+  await a.waitForFunction(() => G.phase === 'camp', null, { timeout: 60000 });
+  await X.enter(b);
+  await Promise.all([X.light(a), X.light(b)]);
+  await X.sleep(500);
+  ok('no sound yet, so no microphone', await a.evaluate(() => !G.snd.ready && !G.voice.live && !!G.micErr));
+  await a.mouse.click(240, 110);
+  ok(
+    'a tap brings the sound, and the microphone you asked for',
+    await until(a, () => G.snd.ready && G.voice.live && !G.micErr),
+  );
+
+  await seat(a, 2);
+  await X.sleep(600);
+  await cut(a);
+  ok(
+    'you hear that the line is gone',
+    await until(a, () => /^Lost the camp/.test(document.querySelector('#say').textContent)),
+  );
+  await a.evaluate(() => G.ui.say("Your mic's off.", 700));
+  await X.sleep(1200);
+  ok('and still do after something else was said', /^Lost the camp/.test(await says(a)), await says(a));
+  await a.evaluate(() => G.standUp());
+  await mend(a);
+  await until(a, () => G.net.up);
+  await X.sleep(700);
+  ok("you're told when you're back", /back in camp/.test(await says(a)), await says(a));
+  await seat(b, 2);
+  await X.sleep(900);
+  ok('the seat you left is free', await b.evaluate(() => G.me.seat === 2), await says(b));
+  await X.sleep(3500);
+  ok('and the line about the lost camp is gone for good', !/^Lost/.test(await says(a)), await says(a));
+
+  await cut(a);
+  X.srv('{ const c = camps.get("main"); c.caught([...c.P.values()].find(p => p.name === "Robin")); }');
+  await X.sleep(1600);
+  await mend(a);
+  await until(a, () => G.net.up);
+  await X.sleep(500);
+  const dark = await a.evaluate(() => [
+    G.me.out,
+    document.querySelector('#black').className,
+    document.querySelector('#black').textContent,
+  ]);
+  ok(
+    'caught meanwhile: it goes dark and says why',
+    dark[0] && /on/.test(dark[1]) && /while your connection/.test(dark[2]),
+    dark,
+  );
+  ok(
+    'and you wake up as always',
+    await until(a, () => !G.me.out && !document.querySelector('#black').classList.contains('on'), 20000),
+  );
+
+  X.srv('camp.constructor.build = "newer"; for (const p of [...camp.P.values()]) p.ws.terminate(); camps.clear();');
+  ok(
+    'after an update you hear about it, once the others are back',
+    await until(b, () => /just got an update/.test(document.querySelector('#say').textContent), 15000),
+  );
+  await X.sleep(2500);
+  ok('and have time to read it', /just got an update/.test(await says(b)), await says(b));
+  console.log('errors', JSON.stringify([...a.errs, ...b.errs].filter(e => !/WebSocket|cut off/.test(e)).slice(0, 4)));
+};

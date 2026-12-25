@@ -100,11 +100,14 @@ export class Ui {
     m.style.setProperty('--p', p.toFixed(3));
     m.setAttribute('aria-valuenow', Math.round(p * 100));
   }
+  /** a line of text for a moment. One that lasts for ever comes back after whatever else is said, until stay is emptied */
   say(t, ms = 3800) {
     clearTimeout(this.st);
     this.sayEl.textContent = t;
     this.sayEl.classList.add('on');
-    this.st = setTimeout(() => this.sayEl.classList.remove('on'), ms);
+    if (ms === Infinity) this.stay = t;
+    else
+      this.st = setTimeout(() => (this.stay ? this.say(this.stay, Infinity) : this.sayEl.classList.remove('on')), ms);
   }
   /** list: [{id,label,icon,fn,off,m,key}] first is the big one */
   actions(list) {
