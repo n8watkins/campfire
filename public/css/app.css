@@ -130,7 +130,7 @@ svg.i {
   inset: -3px;
   border-radius: 50%;
   border: 3px solid transparent;
-  border-top-color: var(--rim);
+  border-top-color: var(--ember);
   animation: round 1s linear infinite;
   pointer-events: none;
 }
@@ -148,7 +148,7 @@ svg.i {
 }
 @keyframes ring {
   to {
-    border-top-color: var(--rim);
+    border-top-color: var(--ember);
   }
 }
 .eye {

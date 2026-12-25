@@ -10,7 +10,9 @@ const FAST = [
     "(console.warn('REFUSED ' + (u?.url || u)), Promise.reject(new TypeError('no')))",
   ],
   BARE = [
-    "(new URL(u?.url || u, self.location.href).origin === home && (o?.method || 'GET') === 'GET' ? real(u, o) : Promise.reject(new TypeError('Nothing leaves the camp.')))",
+    `new URL(u?.url || u, self.location.href).origin === home && (o?.method || 'GET') === 'GET'
+    ? real(u, o)
+    : Promise.reject(new TypeError('Nothing leaves the camp.'))`,
     'real(u, o)',
   ];
 export default async X => {
