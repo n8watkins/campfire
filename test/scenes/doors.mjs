@@ -5,6 +5,9 @@ export default async X => {
     S.map(async ([w, h]) => {
       const p = await X.player('S', { w, h, phone: true, av: 5 });
       await X.sleep(1500);
+      await p.evaluate(() => {
+        document.querySelector('#who').textContent = "You're first to kettle-loon-1wjlam2. The fire's already going.";
+      });
       await X.shot(p, `door-${w}x${h}`);
       const o = await p.evaluate(() => {
         const R = s => {

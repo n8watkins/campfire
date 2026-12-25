@@ -766,6 +766,27 @@ body:not(.loading) .match {
     right: 12px;
   }
 }
+/* a laptop with a browser full of toolbars */
+@media (max-height: 800px) and (min-aspect-ratio: 20/19) {
+  #door header {
+    top: 7vh;
+    max-width: none;
+  }
+  h1 {
+    font-size: clamp(38px, 5.4vw, 72px);
+  }
+  #lead {
+    max-width: none;
+  }
+  #enter {
+    bottom: 5vh;
+  }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 20/19) {
+  #lead {
+    display: none;
+  }
+}
 @media (max-height: 460px) {
   #door header {
     top: calc(16px + var(--st));
