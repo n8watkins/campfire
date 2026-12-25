@@ -107,17 +107,17 @@ const say = r =>
 const quiet = night({ n: 1 });
 ok(
   'nobody having fun: the bear comes, and gets you once the fire is out',
-  quiet.visits[0] > 2.5 && quiet.visits[0] < 6 && quiet.gap < 6 && quiet.caught > 5,
+  quiet.visits[0] > 1.5 && quiet.visits[0] < 6 && quiet.gap < 6 && quiet.caught > 5,
   say(quiet),
 );
 const lively = night({ n: 4, talk: 0.5, feed: 300 });
 ok(
   'four people talking round a good fire: rare visits, nobody caught',
-  lively.visits[0] > 6 && lively.gap > 5 && !lively.caught && lively.low > 0.4,
+  lively.visits[0] > 5 && lively.gap > 5 && !lively.caught && lively.low > 0.4,
   say(lively),
 );
 const band = night({ n: 4, music: 1, feed: 300 });
-ok('the same with music', band.visits[0] > 6 && band.gap > 5 && !band.caught, say(band));
+ok('the same with music', band.visits[0] > 5 && band.gap > 5 && !band.caught, say(band));
 const lone = night({ n: 3, talk: 0.5, feed: 300, away: 1 });
 ok('wander off alone and it finds you sooner or later', lone.caught > 2, say(lone));
 ok(

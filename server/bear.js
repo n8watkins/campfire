@@ -3,7 +3,9 @@ import { BEAR as S, fireRing } from '../public/js/rules.js';
 import { collide, inLake, onDock, COOLER, DOCK } from '../public/js/world.js';
 import { wrapPi, clamp } from '../public/js/math.js';
 
-const rnd = (a, b) => a + Math.random() * (b - a);
+const rnd = (a, b) => a + Math.random() * (b - a),
+  // seconds until it first turns up, when everyone is having fun. With no fun and no fire they pass three times as fast
+  FIRST = () => rnd(330, 500);
 
 // A map of where a bear fits, half a metre to a square, so it can walk round logs, tents and trees.
 const CELL = 0.5,
@@ -85,7 +87,7 @@ export class Bear {
     this.yaw = Math.PI;
     this.sp = 0;
     this.t = 0;
-    this.next = rnd(520, 760); // about ten minutes when everyone is having fun, three when nobody is
+    this.next = FIRST();
     this.fear = 0;
     this.victim = 0;
     this.stay = 0;
@@ -203,7 +205,7 @@ export class Bear {
     if (!n) {
       if (this.here) {
         this.st = S.gone;
-        this.next = rnd(520, 760);
+        this.next = FIRST();
       }
       return;
     }
