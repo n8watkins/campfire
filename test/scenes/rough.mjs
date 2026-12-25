@@ -26,14 +26,11 @@ export default async X => {
   await p.touchscreen.tap(300, 300);
   await p.waitForFunction(() => G.snd.ready, null, { timeout: 8000 }).catch(() => {});
   ok('a tap brings the sound back', await see(() => G.snd.ready === true));
-  await p.touchscreen.tap(
-    ...(await see(() => {
-      const r = document.querySelector('#b-mic').getBoundingClientRect();
-      return [r.x + r.width / 2, r.y + r.height / 2];
-    })),
+  await p.waitForFunction(() => G.voice.live, null, { timeout: 4000 }).catch(() => {});
+  ok(
+    'and the microphone you had asked for',
+    await see(() => !!G.voice.live && document.querySelector('#b-mic').getAttribute('aria-pressed') === 'true'),
   );
-  await X.sleep(900);
-  ok('and then the microphone', await see(() => G.voice.live && G.voice.out.n >= 0));
 
   // the phone takes the graphics away while you're in another app
   await X.sleep(Math.max(0, 10500 - (await see(() => performance.now()))));

@@ -1,5 +1,11 @@
 // Runs on the audio thread: the sound of the fire, the microphone tap, and the buffer that smooths out friends' voices.
-const RATE = 48000;
+const RATE = 48000,
+  // Nobody's sound is held back longer than this, in samples: 0.45 s.
+  MOST = 21600,
+  // After a gap we wait longer, by at most `more`. After `calm` seconds without trouble a little less again, by at most
+  // `less`. Talk has to be quick, so it takes a gap now and then. Playing has to be whole, and is moved to the beat anyway.
+  TALK = { calm: 2, less: 960, more: 2880 },
+  PLAY = { calm: 12, less: 960, more: 5760 };
 
 /** Burning wood: a low roar, a hiss, and thousands of tiny cracks. */
 class Fire extends AudioWorkletProcessor {
@@ -120,6 +126,7 @@ class Speaker extends AudioWorkletProcessor {
     this.r = 0;
     this.w = 0;
     this.on = false;
+    // how much is kept in hand, in samples: as little as this friend's connection allows
     this.tgt = 2880;
     this.g = 0;
     this.end = -1;
@@ -130,6 +137,11 @@ class Speaker extends AudioWorkletProcessor {
     this.tick = 0;
     this.miss = 0;
     this.v = 0;
+    // a step in the sound is a click, so it is taken in a few milliseconds instead
+    this.d = 0;
+    this.cut = false;
+    // samples since the sound stopped coming, or -1
+    this.hole = -1;
     this.tags = [];
     this.port.onmessage = ({ data: m }) => {
       if (m.stop) {
@@ -143,9 +155,9 @@ class Speaker extends AudioWorkletProcessor {
         // rubbish unpacks to something a hundred times too loud, or to no number at all, which would silence every filter
         for (let i = 0; i < x.length; i++) this.b[(this.w + i) % this.N] = x[i] > 1 ? 1 : x[i] < -1 ? -1 : x[i] || 0;
         this.w += x.length;
-        if (this.w - this.r > 38400) {
+        if (this.w - this.r > MOST + 21600) {
           this.r = this.w - this.tgt;
-          this.g = 0;
+          this.cut = true;
         }
       }
       this.end = m.end ? this.w : -1;
@@ -165,45 +177,92 @@ class Speaker extends AudioWorkletProcessor {
       m = 0.5 * (e - a) + 1.5 * (c - d);
     return ((m * f + l) * f + k) * f + c;
   }
+  /** the length of the last wave of the sound: 2 to 20 ms */
+  wave() {
+    const { b, N } = this,
+      r = Math.floor(this.r),
+      like = (L, s) => {
+        let x = 0,
+          y = 1e-9;
+        for (let i = 1; i <= 720; i += s) {
+          const o = b[(r - i - L + N) % N];
+          x += o * b[(r - i + N) % N];
+          y += o * o;
+        }
+        return x > 0 ? (x * x) / y : 0;
+      };
+    if (r < 1700) return 0;
+    let L = 960,
+      best = 0;
+    for (let l = 96; l <= 960; l += 4) {
+      const q = like(l, 7);
+      if (q > best) {
+        best = q;
+        L = l;
+      }
+    }
+    best = 0;
+    for (let l = L - 3, m = L; l <= m + 3; l++) {
+      const q = like(l, 1);
+      if (q > best) {
+        best = q;
+        L = l;
+      }
+    }
+    return L;
+  }
+  put(s) {
+    if (this.cut) {
+      this.d = this.v - s;
+      this.cut = false;
+    }
+    this.d *= 0.97;
+    return (this.v = s + this.d);
+  }
   process(_, [[o]]) {
     if (this.dead) return false;
-    const have = this.w - this.r;
-    if (!this.on) {
+    const have = this.w - this.r,
+      way = this.music ? PLAY : TALK;
+    let i = 0;
+    if (!this.on && this.hole >= 0) i = this.fill(o, have);
+    if (!this.on && this.hole < 0) {
       if (have >= this.tgt || (this.end >= 0 && have > 3)) {
-        this.on = true;
+        this.on = this.cut = true;
         this.g = 0;
       } else {
         // the rest of the fade-out, or stopping makes a click
-        for (let i = 0; Math.abs(this.v) > 1e-4 && i < o.length; i++) o[i] = this.v *= 0.97;
+        for (; Math.abs(this.v) > 1e-4 && i < o.length; i++) o[i] = this.v *= 0.97;
         this.beat(have);
         return true;
       }
     }
     const lim = this.music ? (have - this.tgt > 1900 ? 0.01 : 0.005) : 0.045,
-      sp = this.st * (1 + Math.max(-lim, Math.min(lim, ((have - this.tgt) / RATE) * 0.7)));
-    for (let i = 0; i < o.length; i++) {
+      sp = (this.sp = this.st * (1 + Math.max(-lim, Math.min(lim, ((have - this.tgt) / RATE) * 0.7))));
+    for (; this.on && i < o.length; i++) {
       if (this.w - this.r < 3) {
-        const done = this.end >= 0;
-        for (; i < o.length; i++) o[i] = this.v *= 0.97;
         this.on = false;
-        this.r = Math.max(this.r, this.w - 3);
-        if (!done) {
-          this.miss++;
-          this.tgt = Math.min(16800, this.tgt * 1.3 + 480);
-          this.low = 1e9;
-          this.lowN = 0;
+        if (this.end >= 0) {
+          for (; i < o.length; i++) o[i] = this.v *= 0.97;
+          break;
         }
+        this.miss++;
+        this.hole = this.need = 0;
+        this.low = 1e9;
+        this.lowN = 0;
+        this.L = this.wave();
+        this.q = this.r;
+        i += this.fill(o.subarray(i), this.w - this.r);
         break;
       }
       this.g = Math.min(1, this.g + 0.006);
-      o[i] = this.v = this.at(this.r) * this.g;
+      o[i] = this.put(this.at(this.r) * this.g);
       this.r += sp;
     }
     if (this.on && this.end < 0) {
       this.low = Math.min(this.low, this.w - this.r);
       this.lowN += o.length;
-      if (this.lowN > sampleRate * 4) {
-        if (this.low > 1500) this.tgt = Math.max(1680, this.tgt - Math.min(960, (this.low - 1100) * 0.5));
+      if (this.lowN > sampleRate * way.calm) {
+        if (this.low > 1500) this.tgt = Math.max(1680, this.tgt - Math.min(way.less, (this.low - 1100) * 0.5));
         this.low = 1e9;
         this.lowN = 0;
       }
@@ -212,6 +271,41 @@ class Speaker extends AudioWorkletProcessor {
       this.port.postMessage({ played: this.tags.shift()[1], t: currentTime + o.length / sampleRate });
     this.beat(have);
     return true;
+  }
+  /**
+   * Nothing came in time. The last wave goes on, fainter and fainter, which hides a short gap. When there is sound again
+   * it takes over where a wave ends, so the two join up. Returns how much of `o` is filled.
+   */
+  fill(o, have) {
+    const back = have >= Math.min(this.tgt, 1920) || (this.end >= 0 && have > 3);
+    if (this.end >= 0 && !back) {
+      this.hole = -1;
+      return 0;
+    }
+    if (back && !this.need) this.need = this.hole + 1;
+    for (let i = 0; i < o.length; i++) {
+      const e = this.L ? Math.min(1, 1.12 - this.hole / (sampleRate * 0.085)) : 0,
+        done = e <= 0 || this.q >= this.r;
+      if (back && done) {
+        // as much more in hand as would have hidden it, but one long outage says little about the next minute
+        this.tgt = Math.min(MOST, this.tgt + Math.min((this.music ? PLAY : TALK).more, this.need * this.st));
+        this.g = Math.max(0, e);
+        this.on = true;
+        this.cut = true;
+        this.hole = -1;
+        return i;
+      }
+      if (this.q >= this.r) {
+        this.q -= this.L;
+        this.cut = true;
+      }
+      if (e > 0) {
+        o[i] = this.put(this.at(this.q) * e);
+        this.q += this.sp;
+      } else o[i] = this.v *= 0.97;
+      this.hole++;
+    }
+    return o.length;
   }
   beat(h) {
     if (++this.tick > 36) {

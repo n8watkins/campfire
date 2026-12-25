@@ -41,7 +41,68 @@ assert(jump(even.out) < 0.022, 'with no clicks');
 
 const holes = play(12, n => (n > 50 && n % 100 < 12 ? null : tone(n)));
 assert(holes.s.on && loud(holes.out.slice(-48000)) > 0.45, 'after holes the sound comes back');
-assert(holes.s.tgt <= 16800, 'and never waits longer than a third of a second');
+assert(holes.s.tgt <= 21600, 'and never waits longer than half a second');
+
+// a voice at 140 Hz, with everything a throat adds
+const voice = n => {
+    const x = new Float32Array(960);
+    for (let i = 0; i < 960; i++)
+      for (let h = 1, p = ((n * 960 + i) * 2 * Math.PI * 140) / 48000; h < 16; h++)
+        x[i] += (0.22 / h) * Math.sin(p * h + h * h);
+    return x;
+  },
+  rms = x => Math.sqrt(x.reduce((m, v) => m + v * v, 0) / x.length);
+/** the sound stops coming for a while, and then all of it comes at once, as it does when a phone loses a packet */
+const late = (gap, sound) => {
+  const s = new made.speaker(),
+    out = [],
+    from = 1 + Math.random() * 0.02;
+  let n = 0,
+    hole = 0,
+    last = 0;
+  globalThis.currentTime = 0;
+  while (currentTime < 3) {
+    if (currentTime < from || currentTime > from + 0.06 + gap)
+      for (; n * 0.02 <= currentTime; n++) s.port.onmessage({ data: { pcm: sound(n), end: false, music: false } });
+    const o = new Float32Array(128);
+    s.process([], [[o]]);
+    if (s.hole >= 0) {
+      hole = Math.max(hole, s.hole);
+      last = out.length + 128;
+    }
+    out.push(...o);
+    globalThis.currentTime += 128 / sampleRate;
+  }
+  return { s, out, hole: hole / 48, last };
+};
+for (const [name, sound] of [
+  ['a hum', tone],
+  ['a voice', voice],
+]) {
+  const step = jump(play(2, sound).out) * 1.25;
+  for (const gap of [0.01, 0.03, 0.05, 0.07, 0.12, 0.3, 0.9])
+    for (let k = 0; k < 6; k++) {
+      const { s, out, hole, last } = late(gap, sound);
+      assert(s.miss > 0 && s.hole < 0, `${name}: ${gap * 1000} ms late is a gap, and it ends`);
+      assert(
+        jump(out) < step,
+        `${name}: no click around ${gap * 1000} ms (${jump(out).toFixed(3)} of ${step.toFixed(3)})`,
+      );
+      if (hole > 45) continue;
+      if (sound === tone) {
+        // the speed is a little under or over one when there is too little or too much in hand
+        const off = Array.from({ length: 25 }, (_, k) => {
+          let m = 0;
+          for (let i = last - 480; i < last; i++) m = Math.max(m, Math.abs(out[i] - out[i - 150 - k]));
+          return m;
+        });
+        assert(Math.min(...off) < 0.05, `${name}: it goes on as the same note (${Math.min(...off).toFixed(3)})`);
+      }
+      let least = 1;
+      for (let i = 48000; i < out.length - 960; i += 240) least = Math.min(least, rms(out.slice(i, i + 960)));
+      assert(least > rms(sound(9)) * 0.6, `${name}: ${hole | 0} ms can't be heard missing`);
+    }
+}
 
 const words = play(6, n => (n % 60 < 30 ? tone(n) : n % 60 === 30 ? { end: 1 } : null));
 assert.equal(words.s.miss, 0, 'the end of a sentence is not a gap');
@@ -49,6 +110,13 @@ for (let k = 0; k < 30; k++) {
   const cut = play(2, n => (n < 40 ? tone(n + k / 30) : n === 40 ? { end: 1 } : null));
   assert(jump(cut.out) < 0.022, 'and stopping in the middle of a note makes no click');
 }
+
+const rush = play(4, tone);
+for (let i = 0; i < 70; i++) rush.s.port.onmessage({ data: { pcm: tone(300.4 + i), end: false, music: false } });
+const o = new Float32Array(1280);
+for (let i = 0; i < 1280; i += 128) rush.s.process([], [[o.subarray(i, i + 128)]]);
+assert(rush.s.w - rush.s.r < 43200, 'nobody is ever heard more than a second late');
+assert(jump([...rush.out.slice(-1), ...o]) < 0.05, 'without a click');
 
 const junk = play(4, n => (n < 100 ? new Float32Array(960).fill(n % 3 ? (n % 3 < 2 ? 82 : NaN) : -Infinity) : tone(n)));
 assert(junk.out.every(Number.isFinite) && loud(junk.out) <= 1.3, 'rubbish is never louder than loud');
