@@ -41,6 +41,12 @@ body {
   -webkit-touch-callout: none;
   -webkit-text-size-adjust: 100%;
 }
+/* an iPhone zooms the whole page when two fingers land on a form or a sheet, and the picture can't zoom it back */
+html,
+body,
+#enter {
+  touch-action: none;
+}
 body.loading {
   background: radial-gradient(60% 40% at 50% 104%, #5a2a10 0, #24150f 38%, transparent 75%), var(--night);
 }
@@ -71,7 +77,7 @@ button {
   border: 0;
   background: none;
   padding: 0;
-  touch-action: manipulation;
+  touch-action: pan-y;
 }
 [hidden] {
   display: none !important;
@@ -246,6 +252,17 @@ h1 {
 .voice small {
   color: #b5bfca;
   font-size: 15px;
+}
+/* a narrow phone: what it uses goes under what it does */
+@media (max-width: 430px) {
+  .voice {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .voice small {
+    flex: 1 0 100%;
+    margin: -6px 0 0 57px;
+  }
 }
 .voice input {
   position: absolute;
@@ -606,6 +623,7 @@ body:not(.loading) .match {
   width: min(380px, calc(100vw - 32px));
   max-height: min(74vh, 640px);
   overflow: auto;
+  touch-action: pan-y;
   overscroll-behavior: contain;
   padding: 18px 20px 20px;
   border-radius: 22px;
@@ -847,6 +865,34 @@ body:not(.loading) .match {
   }
   #say {
     bottom: 12vh;
+  }
+}
+/* a phone on its side under the browser's bars: the form needs all of it */
+@media (max-height: 340px) {
+  #door header {
+    top: calc(8px + var(--st));
+  }
+}
+@media (max-height: 300px) {
+  #door header {
+    display: none;
+  }
+}
+/* a small phone upright: the arrows move up beside the camper's head, clear of the name */
+@media (max-aspect-ratio: 20/19) and (max-height: 600px) {
+  .arrow {
+    top: 32%;
+  }
+}
+@media (max-aspect-ratio: 20/19) and (max-height: 540px) {
+  #lead {
+    display: none;
+  }
+  h1 {
+    font-size: 34px;
+  }
+  .arrow {
+    top: 20%;
   }
 }
 @media (prefers-reduced-motion: reduce) {

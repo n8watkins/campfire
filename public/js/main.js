@@ -96,7 +96,7 @@ function fail(e) {
 function pickTier() {
   const f = Q.get('q') || store.get('look');
   if (f === 'lo' || (f === 'hi' && (!phone || Q.get('q')))) return f;
-  if (phone) return 'lo';
+  if (touch) return 'lo'; // a tablet has the people list to ask for more, and may not have the memory for it
   const c = document.createElement('canvas').getContext('webgl2'),
     x = c?.getExtension('WEBGL_debug_renderer_info'),
     n = x ? c.getParameter(x.UNMASKED_RENDERER_WEBGL) : '';
@@ -1747,6 +1747,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     last = performance.now();
     snd.ctx?.resume();
+    stuckSound();
     if (G.phase === 'camp') awake();
     setTimeout(wakeMic, 1500);
   }
@@ -1760,7 +1761,7 @@ addEventListener('pageshow', e => {
 function wakeMic() {
   const v = G.voice,
     n = performance.now();
-  if (!v?.live || !v.st?.getAudioTracks()[0]?.muted || n - (G.micT ?? -1e9) < 30000) return;
+  if (!v?.live || v.byHand || !v.st?.getAudioTracks()[0]?.muted || n - (G.micT ?? -1e9) < 30000) return;
   G.micT = n;
   v.start(!!v.music)
     .then(micLook)
@@ -1775,11 +1776,41 @@ function wakeSound() {
       .catch(() => {});
   if (snd.ctx && snd.ctx.state !== 'running' && snd.ctx.state !== 'closed') snd.ctx.resume();
 }
+/** after a call, an iPhone can say the sound is running while its clock stands still. Off and on again brings it back */
+function stuckSound() {
+  const c = snd.ctx,
+    t = c?.currentTime;
+  if (c?.state !== 'running' || !t) return;
+  setTimeout(() => {
+    if (!document.hidden && c.state === 'running' && c.currentTime === t)
+      c.suspend()
+        .then(() => c.resume())
+        .catch(() => {});
+  }, 400);
+}
 addEventListener('pointerdown', wakeSound);
 addEventListener('pointerup', () => {
   wakeSound();
+  stuckSound();
   wakeMic();
+  // Android's Back is a swipe in from either edge, right where the thumbs are. So in camp the first one only shuts what's
+  // open, or asks. Browsers skip a step that a page adds before you've touched it.
+  if (G.phase === 'camp' && /android/i.test(navigator.userAgent) && history.state !== 'camp')
+    history.pushState('camp', '');
 });
+addEventListener('popstate', () => {
+  if (G.phase !== 'camp') return;
+  if (ui.kind) ui.close();
+  else ui.say('Go back once more to leave the camp.');
+});
+// Tap, then hold, is how thumbs walk and play. To an iPhone it means "show me a magnifying glass"
+document.addEventListener(
+  'touchstart',
+  e => {
+    if (G.phase === 'camp' && e.target.matches?.('#view, #jam') && e.cancelable) e.preventDefault();
+  },
+  { passive: false },
+);
 // a button you clicked with the mouse mustn't take the next press of Enter or Space as well
 addEventListener('click', e => e.detail && e.target.closest?.('#hud button')?.blur());
 addEventListener('nopicture', () => {

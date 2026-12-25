@@ -16,6 +16,16 @@ export function initGL(canvas) {
   // Phones take the graphics memory back while you're in another app. There's nothing to save, so come back in fresh.
   // One that keeps losing it within a minute isn't helped by trying for ever.
   canvas.addEventListener('webglcontextlost', () => {
+    // Taken away while you were looking: a tablet that can't hold the richer picture, or a computer that lost it twice.
+    // Come back with the simpler one, which the people list can change.
+    if (!document.hidden)
+      try {
+        const k = 1 + (+sessionStorage.getItem('camp.gone') || 0);
+        sessionStorage.setItem('camp.gone', k);
+        if (k > 1 || matchMedia('(pointer: coarse)').matches) localStorage.setItem('camp.look', 'lo');
+      } catch {
+        /* private window */
+      }
     const again = () => {
       if (document.hidden) return;
       const long = performance.now() > 60000;

@@ -236,11 +236,20 @@ export class Voice {
       this.live = true;
       this.pre = [];
       this.gate = 0;
-      for (const t of st.getTracks())
+      this.byHand = false;
+      for (const t of st.getTracks()) {
         t.onended = () => {
           this.stop();
           this.on('ended');
         };
+        // Paused in Safari's own bar: the page is in view and its sound runs on. After a phone call neither is true. Only
+        // then may the page ask for the microphone back.
+        t.onmute = () => {
+          const at = C.currentTime;
+          setTimeout(() => (this.byHand = t.muted && !document.hidden && C.currentTime > at + 0.4), 800);
+        };
+        t.onunmute = () => (this.byHand = false);
+      }
       await this.encoder();
     } catch (e) {
       this.stop();
