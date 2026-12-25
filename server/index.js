@@ -4,6 +4,7 @@ import { WebSocketServer } from 'ws';
 import { Camp, MAX_PEOPLE } from './camp.js';
 import { files, file, pack, PACK, TYPE, BUILD } from './files.js';
 import { cleanName, cleanCamp } from '../public/js/rules.js';
+import { T } from '../public/js/wire.js';
 
 const PORT = +process.env.PORT || 8080,
   TICK = 50;
@@ -15,8 +16,12 @@ const PORT = +process.env.PORT || 8080,
  */
 const WHO = process.env.IP_HEADER || (process.env.RENDER ? 'cf-connecting-ip' : 'x-forwarded-for'),
   SHARE = 300000,
-  // Hosts count every byte that goes out. This much in a day is two hours of live guitar to a full camp.
-  DAY = 2e9,
+  // Hosts count every byte that goes out. A day's share of talk and music for one address: twelve hours of chatting for a
+  // house of eight, or an hour and a half of live guitar to a full camp. A day's share of files: fifty first visits.
+  DAY = 1.5e9,
+  FILES = 5e8,
+  // After that nobody hears you, but you still walk, sit and play: bytes a second for each camper at that address
+  STRAW = 4000,
   visits = new Map(),
   today = () => Math.floor(Date.now() / 864e5),
   visit = q => {
@@ -27,7 +32,11 @@ const WHO = process.env.IP_HEADER || (process.env.RENDER ? 'cf-connecting-ip' : 
       // one home has a whole network of the long kind of address
       ip = a.includes(':') && !a.startsWith('::ffff:') ? a.split(':').slice(0, 4).join(':') : a;
     let v = visits.get(ip);
-    if (!v) visits.set(ip, (v = { open: 0, came: 0, asked: 0, bytes: SHARE, sent: 0, day: today() }));
+    if (!v)
+      visits.set(
+        ip,
+        (v = { open: 0, came: 0, asked: 0, calls: 0, bytes: SHARE, sent: 0, files: 0, left: 0, day: today() }),
+      );
     return v;
   };
 
@@ -57,6 +66,10 @@ const fronts = new Map(),
 const law = host =>
   `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'${/^[\w.-]+(:\d+)?$/.test(host || '') ? ` wss://${host} ws://${host}` : ''}; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'`;
 const server = http.createServer(async (q, a) => {
+  const v = visit(q);
+  // a first visit is about sixty of these. Far more than a house full of campers needs gets no answer at all
+  if (++v.calls > 3000) return q.socket.destroy();
+  v.files += 700; // even "nothing has changed" has a head and a tail
   let u;
   try {
     u = decodeURIComponent(q.url.split('?')[0]);
@@ -69,8 +82,8 @@ const server = http.createServer(async (q, a) => {
     return a.end(JSON.stringify({ ok: true, people: [...camps.values()].reduce((n, c) => n + c.P.size, 0) }));
   }
   if (u === '/who') {
-    // enough for a house full of people at the front door, not for guessing the names of private camps
-    if (++visit(q).asked > 120) {
+    // enough for a party at the front door, not for guessing the names of private camps
+    if (++v.asked > 400) {
       a.writeHead(429, { 'retry-after': '60' });
       return a.end();
     }
@@ -99,8 +112,7 @@ const server = http.createServer(async (q, a) => {
     a.writeHead(304, h);
     return a.end();
   }
-  const v = visit(q);
-  if (v.sent > DAY) {
+  if (v.files > FILES) {
     a.writeHead(429, { 'content-type': 'text/plain', 'retry-after': '3600' });
     return a.end("That's a lot of camping for one day. Come back tomorrow.");
   }
@@ -110,7 +122,7 @@ const server = http.createServer(async (q, a) => {
     if (body !== f.buf) h['content-encoding'] = 'br';
   }
   h['content-length'] = body.length;
-  if (q.method === 'GET') v.sent += body.length;
+  if (q.method === 'GET') v.files += body.length;
   a.writeHead(200, h);
   a.end(q.method === 'HEAD' ? undefined : body);
 });
@@ -135,7 +147,7 @@ const room = (name, key) => {
     if (c.P.size < MAX_PEOPLE || c.nap()) return c;
   }
 };
-const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 4096 });
+const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 4096, autoPong: false });
 let oops = 0;
 server.on('upgrade', (q, sock, head) => {
   sock.on('error', () => {});
@@ -168,6 +180,13 @@ wss.on('connection', ws => {
   ws.on('pong', () => {
     ws.alive = true;
   });
+  // browsers don't send these, but something on the way might. An answer to each would be free traffic for a script
+  ws.on('ping', d => {
+    if (ws.v.bytes < 600 || ws.bufferedAmount > 1e4) return;
+    ws.v.bytes -= 600;
+    ws.v.sent += d.length;
+    ws.pong(d);
+  });
   ws.on('error', () => {});
   ws.on('message', (b, bin) => {
     const v = ws.v;
@@ -177,10 +196,11 @@ wss.on('connection', ws => {
     try {
       if (me) {
         if (me.ws !== ws) return;
-        if (v.sent > DAY) {
+        const tired = v.sent > DAY;
+        if (tired) {
           if (!me.tired) camp.send(me, { t: 'tired' });
           me.tired = true;
-          if (bin) return;
+          if (v.left <= 0 || (bin && b[0] === T.AUDIO)) return;
         }
         const n = camp.sent;
         if (bin) camp.binary(me, b);
@@ -188,7 +208,9 @@ wss.on('connection', ws => {
           const m = JSON.parse(b);
           if (m && typeof m === 'object') camp.event(me, m);
         }
-        v.sent += camp.sent - n; // what you say goes out once for everybody who hears it
+        const out = camp.sent - n; // what you say goes out once for everybody who hears it
+        v.sent += out;
+        if (tired) v.left -= out;
         return;
       }
       if (bin) return ws.terminate();
@@ -198,7 +220,9 @@ wss.on('connection', ws => {
         hi = { n: cleanName(m.n), a: Math.abs(m.a | 0) % 12, opus: !!m.opus, k },
         name = cleanCamp(m.camp); // all of it before a camp is made, or a bad hello leaves one behind each time
       camp = room(name, k);
+      const n = camp.sent;
       me = camp.join(ws, hi);
+      v.sent += camp.sent - n;
     } catch (e) {
       if (!me) return ws.terminate();
       if (!(e instanceof SyntaxError) && ++oops < 50) console.error('message', e);
@@ -215,7 +239,11 @@ setInterval(() => {
   const t = performance.now(),
     dt = Math.min(0.25, (t - last) / 1000);
   last = t;
-  for (const v of visits.values()) v.bytes = Math.min(SHARE, v.bytes + 90000 * dt);
+  for (const v of visits.values()) {
+    v.bytes = Math.min(SHARE, v.bytes + 90000 * dt);
+    const straw = STRAW * Math.max(1, v.open);
+    v.left = Math.min(straw * 5, v.left + straw * dt);
+  }
   for (const c of camps.values())
     try {
       c.tick(dt);
@@ -223,18 +251,20 @@ setInterval(() => {
       if (++oops < 50) console.error('tick', e);
     }
 }, TICK);
-setInterval(() => {
+const sweep = () => {
   oops = 0;
   const d = today();
   for (const [ip, v] of visits) {
-    v.came = v.asked = 0;
+    v.came = v.asked = v.calls = 0;
     if (v.day !== d) {
       v.day = d;
-      v.sent = 0;
+      v.sent = v.files = 0;
     }
-    if (!v.open && v.sent < 5e7) visits.delete(ip);
+    // whoever used next to nothing is forgotten. Anybody else keeps their count until tomorrow
+    if (!v.open && v.sent + v.files < 1e5) visits.delete(ip);
   }
-}, 60000);
+};
+setInterval(sweep, 60000);
 setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.alive) {
@@ -262,4 +292,4 @@ for (const s of ['SIGTERM', 'SIGINT'])
     server.close();
     setTimeout(() => process.exit(0), 700).unref();
   });
-export { server, camps };
+export { server, camps, visits, sweep, DAY, FILES };

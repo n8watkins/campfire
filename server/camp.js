@@ -18,7 +18,17 @@ import { layout } from '../public/js/songs.js';
 import { Bear } from './bear.js';
 
 export const now = () => performance.now();
+const r3 = x => Math.round(x * 1000) / 1000;
 const near = (p, q, r) => Math.hypot(p.x - q.x, p.z - q.z) < r;
+/**
+ * Everything that goes out goes through here, and what hasn't left yet is counted. A waiting message takes up memory of
+ * its own however short it is: ten thousand short ones weigh ten times what they say.
+ */
+const put = (ws, d) => {
+  ws.due = (ws.due || 0) + 1;
+  ws.send(d, (ws.left ??= () => ws.due--));
+};
+const DUE = 1500; // more than this waiting, and nobody is listening
 export class Camp {
   constructor(name) {
     this.name = name;
@@ -50,11 +60,11 @@ export class Camp {
   }
   send(p, m) {
     // somebody who stopped listening. Their page comes back by itself; the pile of unread messages would be the end of us
-    if (p.ws.bufferedAmount > 1e6) p.ws.terminate();
+    if (p.ws.bufferedAmount > 4e5 || p.ws.due > DUE) p.ws.terminate();
     else if (p.ws.readyState === 1) {
       const s = typeof m === 'string' ? m : JSON.stringify(m);
       this.sent += s.length;
-      p.ws.send(s);
+      put(p.ws, s);
     }
   }
   cast(m, but) {
@@ -64,9 +74,15 @@ export class Camp {
   raw(b, but, limit = 196608) {
     this.n = (this.n || 0) + 1;
     for (const p of this.P.values())
-      if (p !== but && p.ws.readyState === 1 && p.ws.bufferedAmount < limit && (!p.slow || this.n % 4 === 0)) {
+      if (
+        p !== but &&
+        p.ws.readyState === 1 &&
+        p.ws.bufferedAmount < limit &&
+        !(p.ws.due > DUE / 2) &&
+        (!p.slow || this.n % 4 === 0)
+      ) {
         this.sent += b.length;
-        p.ws.send(b);
+        put(p.ws, b);
       }
   }
   card(p) {
@@ -81,9 +97,9 @@ export class Camp {
   fire() {
     return { t: 'fire', logs: this.logs, pile: this.pile };
   }
-  /** the camp is full: whoever's page has been asleep for ten minutes gives up their place */
+  /** the camp is full: a page left open in the background for an hour gives up its place. Till then it may be listening */
   nap() {
-    const p = [...this.P.values()].find(p => now() - p.seen > 600000);
+    const p = [...this.P.values()].find(p => now() - p.seen > 3600000);
     if (!p) return false;
     this.leave(p);
     p.ws.terminate();
@@ -239,10 +255,11 @@ export class Camp {
           !q.slow &&
           q.ws.readyState === 1 &&
           q.ws.bufferedAmount < 40000 &&
+          !(q.ws.due > DUE / 2) &&
           Math.hypot(q.x - p.x, q.z - p.z) < 60
         ) {
           this.sent += o.length;
-          q.ws.send(o);
+          put(q.ws, o);
         }
     } else if ((k === T.NOTE || k === T.FACE) && b.length < 160) {
       if (k === T.FACE) {
@@ -350,7 +367,7 @@ export class Camp {
         break;
       case 'skip':
         if ([m.x, m.z, m.a, m.p].every(Number.isFinite) && near(p, m, 3))
-          this.cast({ t: 'skip', id, x: m.x, z: m.z, a: m.a % 7, p: clamp(m.p) }, p);
+          this.cast({ t: 'skip', id, x: r3(m.x), z: r3(m.z), a: r3(m.a % 7), p: r3(clamp(m.p)) }, p);
         break;
       case 'song':
         if (!layout(m.s) || (this.song && now() < this.song.t0 + this.song.len)) this.send(p, { t: 'nosong' });

@@ -608,7 +608,10 @@ function onNet(k, a, b, c, d, e) {
       G.jam.song(a.song, a.by === me.id ? me : G.R.get(a.by));
       break;
     case 'tired':
-      ui.say("You've used up today's share of this camp's internet. Friends can hear you again tomorrow.", 12000);
+      ui.say(
+        "Your internet connection has used up today's share of sound, so friends can't hear you until tomorrow. Everything else still works.",
+        12000,
+      );
       break;
     case 'nosong':
       G.jam.asked = '';

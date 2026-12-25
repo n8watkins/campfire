@@ -1,7 +1,7 @@
 // The camp's rules, checked over real connections with no browser. usage: node test/server.mjs
 import { performance } from 'node:perf_hooks';
 process.env.PORT = String(9900 + (process.pid % 90));
-const { server, camps } = await import('../server/index.js'),
+const { server, camps, visits, sweep, DAY, FILES } = await import('../server/index.js'),
   { Ghost } = await import('./ghost.mjs'),
   { PILE } = await import('../public/js/world.js'),
   { PILE_START } = await import('../public/js/rules.js');
@@ -153,10 +153,30 @@ for (let i = 0; i < 1200 && camp().P.has(deaf.id); i++) {
 await sleep(80);
 ok('somebody who stops listening is let go', !camp().P.has(deaf.id) && camp().P.has(c.id));
 deaf.ws.terminate();
+// a line that takes everything and passes nothing on. Short messages weigh little and still fill up the memory
+const stuck = {
+    readyState: 1,
+    bufferedAmount: 0,
+    n: 0,
+    send() {
+      this.n++;
+    },
+    terminate() {
+      this.readyState = 3;
+    },
+  },
+  S = camps.get('t').join(stuck, { n: 'Stuck', a: 1, k: '', opus: true });
+for (let i = 0; i < 5000; i++) camp().send(S, '{}');
+ok(
+  'thousands of short messages nobody reads are let go too',
+  stuck.readyState === 3 && stuck.n < 1600,
+  `${stuck.n} waited`,
+);
+camp().leave(S);
 
 // ---- one address can't have it all
 const asks = await Promise.all(
-  Array.from({ length: 140 }, () => fetch(url + '/who?camp=t', { headers: { 'x-forwarded-for': '9.9.9.2' } })),
+  Array.from({ length: 420 }, () => fetch(url + '/who?camp=t', { headers: { 'x-forwarded-for': '9.9.9.2' } })),
 );
 ok(
   'guessing camp names is slow work',
@@ -177,6 +197,44 @@ for (let i = 0; i < 40; i++) for (const g of loud) g.ws.send(big);
 await sleep(400);
 ok('or flood a camp with sound', got > 2e5 && got < 3.7e5, `${got >> 10} of 469 KB got through`);
 for (const g of [...loud, ear]) g.close();
+const pinger = await come('Pinger', { camp: 'pings', ip: '9.9.9.6' });
+let pongs = 0;
+pinger.ws.on('pong', () => pongs++);
+for (let i = 0; i < 4000; i++) pinger.ws.ping(Buffer.alloc(125));
+await sleep(300);
+ok('a flood of pings gets few answers', pongs > 0 && pongs < 600, `${pongs} of 4000`);
+pinger.close();
+const spent = await come('Spent', { camp: 'spent', ip: '9.9.9.7', x: 1, z: 5 }),
+  friend = await come('Friend', { camp: 'spent' });
+visits.get('9.9.9.7').sent = DAY + 1;
+await sleep(500);
+const f0 = { ...friend.got };
+for (let i = 0; i < 20; i++) spent.ws.send(talk);
+spent.sit(3);
+await sleep(300);
+ok(
+  "an address that used up its day isn't heard any more, but still walks and sits, and is told why",
+  friend.got.audio === f0.audio &&
+    friend.got.state > f0.state &&
+    camps.get('spent').seats[3] === spent.id &&
+    spent.got.json.includes('tired'),
+);
+const s0 = visits.get('9.9.9.7').sent;
+for (let i = 0; i < 40; i++) {
+  for (let k = 0; k < 40; k++) spent.ws.send(Buffer.concat([Buffer.from([T.NOTE, 1]), Buffer.alloc(150)]));
+  await sleep(25);
+}
+const more = visits.get('9.9.9.7').sent - s0;
+ok('and only a trickle more goes out for it', more < 25000, `${more} bytes in a second`);
+const visitor = () => fetch(url + '/js/main.js', { headers: { 'x-forwarded-for': '9.9.9.7' } });
+ok('friends on the same Wi-Fi can still come in', (await visitor()).status === 200);
+visits.get('9.9.9.7').files = FILES + 1;
+ok('until fifty of them have', (await visitor()).status === 429);
+spent.close();
+await sleep(60);
+sweep();
+ok('and nobody gets a fresh share by taking it slowly', (await visitor()).status === 429);
+friend.close();
 
 // ---- files
 const get = (u, h = {}) => fetch(url + u, { headers: h });
@@ -209,10 +267,10 @@ ok(
 const asleep = camps.get('big').P.get(crowd[7].id);
 clearInterval(crowd[7].timer);
 await sleep(100);
-asleep.seen -= 11 * 60000;
+asleep.seen -= 61 * 60000;
 const next = await come('Next', { camp: 'big' });
 ok(
-  'a full camp gives a place back when somebody has been gone for ten minutes',
+  'a full camp gives a place back when somebody has been gone for an hour',
   next.hello.camp === 'big' && !camps.get('big').P.has(asleep.id),
 );
 next.close();
