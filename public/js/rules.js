@@ -27,7 +27,7 @@ export const MAX_PEOPLE = 24;
 export const LOG_KINDS = ['split0', 'split1', 'split2', 'round0', 'round1'];
 
 // ---- the fire. A log takes a moment to catch, burns for a few minutes, then falls to coals.
-export const LOG_LIFE = 430,
+export const LOG_LIFE = 760, // seconds. One log every five minutes keeps a good fire
   MAX_LOGS = 8,
   PILE_START = 14,
   PILE_MAX = 26;

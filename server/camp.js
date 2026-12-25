@@ -38,8 +38,9 @@ export class Camp {
   light(n) {
     const t = now();
     this.logs = [];
+    // lit one after another, so they don't all go out at once
     for (let i = 0; i < n; i++)
-      this.logs.push({ k: LOG_KINDS[i % 5], s: i, t: t - (i ? 24 + i * 34 : 90) * 1000, l: LOG_LIFE });
+      this.logs.push({ k: LOG_KINDS[i % 5], s: i, t: t - (60 + i * 120) * 1000, l: LOG_LIFE });
   }
   get level() {
     return fireLevel(this.logs, now());
