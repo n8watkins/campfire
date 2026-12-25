@@ -1,6 +1,8 @@
 // Hands: a thumb stick and a look area on phones, keys and mouse on computers.
 import { clamp } from './math.js';
 export const touch = matchMedia('(pointer: coarse)').matches;
+/** holding fn on a Mac turns the arrow keys into these, so the key that comes up isn't the one that went down */
+const TWIN = { PageUp: 'ArrowUp', PageDown: 'ArrowDown', Home: 'ArrowLeft', End: 'ArrowRight' };
 export class Input {
   constructor(el, stick) {
     this.el = el;
@@ -17,18 +19,32 @@ export class Input {
     this.stick = stick;
     this.knob = stick.firstElementChild;
     this.enabled = false;
+    this.rep = { c: '', t: 0, gap: 0 };
     addEventListener('keydown', e => {
+      const c = e.code,
+        r = this.rep;
+      // A Mac never says that you let go of a key while Cmd was down, and then you'd walk for ever. So let go of everything.
+      if (e.ctrlKey || e.metaKey || e.altKey) this.drop();
       if (!this.enabled || e.target.closest?.('input,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
-      const c = e.code;
       if (/^(Arrow|Space)/.test(c)) e.preventDefault();
       if (!e.repeat) {
+        this.rep = { c: '', t: 0, gap: 0 };
         this.k.add(c);
         this.on.key?.(c, e);
+        return;
       }
+      // a key that repeats is being held, whatever we thought
+      this.k.add(c);
+      this.rep = { c, t: e.timeStamp, gap: r.c === c ? Math.max(r.gap, e.timeStamp - r.t) : 0 };
     });
-    addEventListener('keyup', e => this.k.delete(e.code));
+    addEventListener('keyup', e => {
+      this.k.delete(e.code);
+      this.k.delete(TWIN[e.code]);
+      if (/^(Meta|OS)/.test(e.code)) this.drop();
+      if (this.rep.c === e.code) this.rep = { c: '', t: 0, gap: 0 };
+    });
     addEventListener('blur', () => {
-      this.k.clear();
+      this.drop();
       this.ptr.clear();
       this.jp = null;
       this.rest();
@@ -58,6 +74,10 @@ export class Input {
     el.addEventListener('pointermove', e => {
       const p = this.ptr.get(e.pointerId);
       if (!p) return;
+      if (e.pointerType === 'mouse' && !e.buttons) {
+        up(e); // the button came up somewhere we couldn't see
+        return;
+      }
       const dx = e.clientX - p.x,
         dy = e.clientY - p.y;
       p.x = e.clientX;
@@ -104,6 +124,10 @@ export class Input {
     );
     el.addEventListener('contextmenu', e => e.preventDefault());
   }
+  drop() {
+    this.k.clear();
+    this.rep = { c: '', t: 0, gap: 0 };
+  }
   rest() {
     this.sx = this.sy = 0;
     this.stick.classList.remove('on');
@@ -131,7 +155,13 @@ export class Input {
   /** walk: x right, y forward, 0..1. look: radians since last asked */
   read(dt) {
     const K = this.k,
+      r = this.rep,
       h = (...c) => (c.some(q => K.has(q)) ? 1 : 0);
+    // it was repeating and then went quiet without a word: it was let go and nobody told us
+    if (r.gap && performance.now() - r.t > Math.max(700, r.gap * 4)) {
+      K.delete(r.c);
+      this.rep = { c: '', t: 0, gap: 0 };
+    }
     let x = h('KeyD', 'ArrowRight') - h('KeyA', 'ArrowLeft'),
       y = h('KeyW', 'ArrowUp') - h('KeyS', 'ArrowDown'),
       run = h('ShiftLeft', 'ShiftRight') > 0;
@@ -154,8 +184,7 @@ export class Input {
     this.y = y;
     this.m = m;
     this.run = run;
-    const q = h('KeyQ') ? 0 : 0;
-    const o = { dx: this.dx + q, dy: this.dy, zoom: this.zoom };
+    const o = { dx: this.dx, dy: this.dy, zoom: this.zoom };
     this.dx = this.dy = this.zoom = 0;
     this.idle = m ? 0 : this.idle + dt;
     return o;
