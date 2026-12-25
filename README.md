@@ -52,6 +52,7 @@ It's one small Node server that hands out the game and keeps every camp in step 
 - Health check: `/health`
 - It listens on `PORT`
 - Behind a proxy that names visitors in its own header, set `IP_HEADER` to that header, so one visitor's limits don't fall on everybody
+- One internet address gets 500 MB of files and 1.5 GB of sound a day, so nobody can run up your bill. Change `FILES` and `DAY` in `server/index.js` to suit your host
 
 Camps live in memory. Restarting the server puts everyone back in camp a second later, with a fresh fire.
 
@@ -78,7 +79,7 @@ There's no game engine. The drawing, the walking, the sound and the network code
 npm test
 ```
 
-That checks the songs, plays through whole nights in a couple of seconds to see how long the fire lasts and when the bear comes, and tries the server's rules over real connections. The rest drive real browsers, so they need [Playwright](https://playwright.dev) with Chromium, and `ffmpeg`:
+That checks the songs and the part that plays your friends' voices, plays through whole nights in a couple of seconds to see how long the fire lasts and when the bear comes, and tries the server's rules over real connections. The rest drive real browsers, so they need [Playwright](https://playwright.dev) with Chromium, and `ffmpeg`:
 
 ```bash
 node test/play.mjs out test/scenes/drop.mjs
