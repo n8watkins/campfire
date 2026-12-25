@@ -1,0 +1,106 @@
+<!doctype html><meta charset="utf8" /><style>
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+  }
+  canvas {
+    width: 100vw;
+    height: 100vh;
+    display: block;
+  }</style
+><canvas id="c"></canvas>
+<script type="module">
+  import { Engine } from './js/engine.js';
+  import { gl } from './js/gl.js';
+  import { Body, Person, CAST, B } from './js/people.js';
+  import { SEATS } from './js/world.js';
+  Object.assign(window, { Body, Person, CAST, B, SEATS });
+  const q = new URLSearchParams(location.search);
+  try {
+    const t0 = performance.now();
+    const E = (window.E = await Engine.create(document.getElementById('c'), q.get('q') || 'hi', () => {}));
+    window.loadMs = performance.now() - t0;
+    window.warm = (n, L = 1) => {
+      for (let i = 0; i < n; i++) {
+        E.time += 1 / 30;
+        E.fire.step(1 / 30, L, 0.15);
+        E.fx.tick(1 / 30, L, [0.5, 0.2], E.time);
+        if (i % 8 === 7) {
+          const b = new Uint8Array(4);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b);
+        }
+      }
+    };
+    window.go = (v, S, n = 1, dt = 1 / 30) => {
+      const t = performance.now();
+      for (let i = 0; i < n; i++) E.render(dt, v, S);
+      const url = E.canvas.toDataURL('image/jpeg', 0.93);
+      const e = gl.getError();
+      return {
+        url,
+        r: {
+          err: e,
+          dc: E.dc,
+          tris: E.tris | 0,
+          ni: E.ni,
+          raw: +E.fire.raw.toFixed(3),
+          glow: +E.fire.glow.toFixed(2),
+          w: E.w,
+          h: E.h,
+          ms: Math.round(performance.now() - t),
+        },
+      };
+    };
+    const { Beast } = await import('./js/beast.js');
+    window.beast = null;
+    window.bearSet = async o => {
+      if (!beast) {
+        beast = new Beast(E);
+        await beast.ready;
+      }
+      beast.look = o.look || null;
+      let x = o.x,
+        z = o.z;
+      const n = o.n || 60;
+      beast.pos = null;
+      for (let i = 0; i < n; i++) {
+        x += (Math.sin(o.yaw) * o.sp) / 30;
+        z += (Math.cos(o.yaw) * o.sp) / 30;
+        beast.pose(1 / 30, x, z, o.yaw, o.sp, o.st);
+      }
+    };
+    window.folk = [];
+    window.crew = async list => {
+      for (const p of folk) p.free();
+      folk.length = 0;
+      const bs = await Promise.all(list.map(o => Body.load(o.id, q.get('q') || 'hi')));
+      list.forEach((o, i) => {
+        const p = new Person(bs[i]);
+        Object.assign(p, { pos: [o.x || 0, 0, o.z || 0], yaw: o.yaw || 0, speed: o.speed || 0 }, o.set || {});
+        if (o.seat != null) p.sit(o.seat);
+        if (o.mode) p.mode = o.mode;
+        if (o.g) p.gesture(o.g);
+        p.o = o;
+        folk.push(p);
+      });
+    };
+    window.live = (n, dt = 1 / 30) => {
+      for (let i = 0; i < n; i++)
+        for (const p of folk) {
+          if (p.o.speed && p.o.walk) {
+            p.pos[0] += Math.sin(p.yaw) * p.speed * dt;
+            p.pos[2] += Math.cos(p.yaw) * p.speed * dt;
+          }
+          p.update(dt);
+        }
+      const all = beast && !beast.off ? [...folk, beast] : folk;
+      return { people: all, items: folk.flatMap(p => p.items), occ: all.reduce((a, p) => (p.occ(a), a), []) };
+    };
+    window.ok = true;
+  } catch (e) {
+    window.fail = String((e && e.stack) || e);
+  }
+</script>

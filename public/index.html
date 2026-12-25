@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Camp Nightlong</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="A campsite you walk around in with your friends. Talk by the fire, roast marshmallows, play a song, and keep the fire up so the bear stays away."
+    />
+    <meta name="theme-color" content="#0a111d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta property="og:title" content="Camp Nightlong" />
+    <meta property="og:description" content="Walk into camp. Your friends are by the fire." />
+    <meta property="og:image" content="assets/card.jpg" />
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <link rel="manifest" href="app.webmanifest" />
+    <link rel="preload" href="fonts/national-park.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="modulepreload" href="js/main.js" />
+    <link rel="modulepreload" href="js/engine.js" />
+    <link rel="modulepreload" href="js/people.js" />
+    <link rel="modulepreload" href="js/shaders.js" />
+    <link rel="modulepreload" href="js/world.js" />
+  </head>
+  <body class="loading">
+    <canvas id="view" aria-label="The campsite"></canvas>
+    <div id="tags" aria-hidden="true"></div>
+
+    <main id="door">
+      <header>
+        <h1>Camp Nightlong</h1>
+        <p id="lead">Your friends are by the fire. The night doesn't end.</p>
+      </header>
+      <div
+        class="match"
+        id="match"
+        role="progressbar"
+        aria-label="Lighting the fire"
+        aria-valuemin="0"
+        aria-valuemax="100"
+      >
+        <i></i><b></b>
+      </div>
+      <button class="pan arrow prev" id="prev" aria-label="Previous camper"></button>
+      <button class="pan arrow next" id="next" aria-label="Next camper"></button>
+      <form id="enter" autocomplete="off">
+        <label for="name">Your name</label>
+        <input
+          id="name"
+          name="name"
+          maxlength="18"
+          autocomplete="nickname"
+          enterkeyhint="go"
+          spellcheck="false"
+          placeholder="What friends call you"
+        />
+        <label class="voice"
+          ><input type="checkbox" id="voice" checked /><span class="sw"></span>Bring my voice
+          <small>uses your microphone</small></label
+        >
+        <button class="go" id="go" type="submit" disabled>Walk into camp</button>
+        <p id="who" role="status"></p>
+      </form>
+    </main>
+
+    <div id="hud" hidden>
+      <div class="corner tl"><button class="tab" id="b-people" aria-haspopup="dialog"></button></div>
+      <div class="corner tr">
+        <button class="pan" id="b-cam" aria-pressed="false" hidden></button
+        ><button class="pan" id="b-mic" aria-pressed="false"></button>
+      </div>
+      <div id="do" aria-label="Things to do"></div>
+      <div id="stick" aria-hidden="true"><i></i></div>
+      <p id="say" role="status" aria-live="polite"></p>
+      <div id="stage"></div>
+    </div>
+    <aside id="sheet" hidden role="dialog" aria-modal="false"></aside>
+    <div id="black"><p></p></div>
+    <noscript>This campsite needs JavaScript.</noscript>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
