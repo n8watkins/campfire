@@ -62,7 +62,8 @@ class Fire extends AudioWorkletProcessor {
           s.y1 = Math.abs(y) < 1e-6 ? 0 : y;
           v += y * 0.34;
         }
-      o[i] = v;
+      // a crack right in front of you would otherwise turn down every voice and the music for a third of a second
+      o[i] = 0.6 * Math.tanh(v / 0.6);
     }
     return true;
   }

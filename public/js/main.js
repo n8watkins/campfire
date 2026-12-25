@@ -67,6 +67,11 @@ export const G = {
   hushed: new Set(), // by name, because the numbers change when somebody comes back
 };
 window.G = G;
+try {
+  sessionStorage.removeItem('camp.boot'); // see boot.js
+} catch {
+  /* private window */
+}
 const ui = (G.ui = new Ui(!touch)),
   snd = (G.snd = new Sound(phone)),
   input = (G.input = new Input($('#view'), $('#stick')));
@@ -88,10 +93,16 @@ function fail(e) {
   const m = String(e?.message || e);
   document.body.classList.remove('loading');
   $('#match').hidden = true;
-  $('#lead').textContent =
+  trouble(
     m === 'nogl' || m === 'nohdr'
       ? "This browser can't draw the campsite. Try the latest Chrome, Safari, Edge or Firefox with graphics acceleration turned on."
-      : "The campsite didn't finish loading. Check your connection and reload.";
+      : "The campsite didn't finish loading. Check your connection and reload.",
+  );
+}
+/** what went wrong, under the title, where a phone held sideways otherwise leaves the line out */
+function trouble(t) {
+  $('#lead').textContent = t;
+  document.body.classList.add('trouble');
 }
 function pickTier() {
   const f = Q.get('q') || store.get('look');
@@ -400,7 +411,8 @@ let joinTimer = 0;
 function begin(m) {
   clearTimeout(joinTimer);
   const fresh = G.phase !== 'camp',
-    was = me.out;
+    was = me.out,
+    moved = !fresh && m.camp !== G.camp;
   if (me.id !== m.id) me.cuts = 0;
   me.id = m.id;
   me.out = !!m.out;
@@ -429,6 +441,7 @@ function begin(m) {
     $('#door').classList.add('away');
     setTimeout(() => {
       G.phase = 'camp';
+      guard();
       cam.yaw = Math.PI;
       cam.pitch = -0.1;
       cam.dist = 3.4;
@@ -459,12 +472,17 @@ function begin(m) {
     me.key = ''; // say where you are now, even if you haven't moved and nobody is looking at this page
     send(1);
     ui.stay = '';
-    if (G.net.told) ui.say("You're back in camp.");
+    if (moved) later("Your camp filled up while you were away, so you're at a second fire.");
+    else if (G.net.told) ui.say("You're back in camp.");
     // once everybody else has finished walking back in, or their names cover it
-    if (m.v !== G.v)
-      setTimeout(() => ui.say('The camp just got an update. Reload the page when it suits you.', 9000), 5000);
+    if (m.v !== G.v) setTimeout(() => later('The camp just got an update. Reload the page when it suits you.'), 5000);
   }
   G.v ??= m.v;
+}
+/** something you should read, even if you're in another tab right now */
+function later(t) {
+  if (!document.hidden) return ui.say(t, 9000);
+  document.addEventListener('visibilitychange', () => later(t), { once: true });
 }
 /** the bear has you */
 function lights(why) {
@@ -618,6 +636,14 @@ function onNet(k, a, b, c, d, e) {
       G.jam.song(a.song, a.by === me.id ? me : G.R.get(a.by));
       break;
     case 'tired':
+      if (a.end) {
+        const t =
+          "Your internet connection has used up its share of the camp for today. A phone's own internet still works.";
+        G.net.close();
+        if (G.phase === 'camp') ui.say(t, Infinity);
+        else trouble(t);
+        break;
+      }
       ui.say(
         "Your internet connection has used up today's share of sound, so friends can't hear you until tomorrow. Everything else still works.",
         12000,
@@ -716,6 +742,7 @@ function onNet(k, a, b, c, d, e) {
 // ================================================================= your character
 const near = (o, r) => Math.hypot(o.x - me.x, o.z - me.z) < r;
 function hold(h) {
+  const was = me.hold;
   me.hold = h;
   if (h !== 'stick') {
     me.mallow = me.roast = false;
@@ -726,7 +753,8 @@ function hold(h) {
     me.p.hold = h || null;
     me.p.sd = null;
   }
-  if (!INSTRUMENTS.includes(h)) G.jam?.leave();
+  // a singer with empty hands may still switch on a torch
+  if (!INSTRUMENTS.includes(h) && (INSTRUMENTS.includes(was) || me.out)) G.jam?.leave();
 }
 function putAway() {
   if (me.hold === 'log') G.net.send({ t: 'back' });
@@ -1757,7 +1785,6 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     last = performance.now();
     snd.ctx?.resume();
-    stuckSound();
     if (G.phase === 'camp') awake();
     setTimeout(wakeMic, 1500);
   }
@@ -1792,38 +1819,44 @@ function wakeSound() {
       .catch(() => {});
   if (snd.ctx && snd.ctx.state !== 'running' && snd.ctx.state !== 'closed') snd.ctx.resume();
 }
-/** after a call, an iPhone can say the sound is running while its clock stands still. Off and on again brings it back */
-let listening = false;
-async function stuckSound() {
-  const c = snd.ctx,
-    t = c?.currentTime;
-  if (listening || c?.state !== 'running' || !t) return;
-  listening = true;
-  let still = true;
-  // three looks, because a page that was busy for a moment hears about the time late
-  for (let i = 0; i < 3 && still; i++) {
-    await new Promise(r => setTimeout(r, 200));
-    still = !document.hidden && c.state === 'running' && c.currentTime === t;
+/**
+ * After a call, an iPhone can say the sound is running while its clock stands still. Off and on again brings it back.
+ * Wireless earphones take a second or more to start, so each try waits twice as long as the one before.
+ */
+let clock = 0,
+  still = 0,
+  wait = 3;
+setInterval(() => {
+  const c = snd.ctx;
+  if (document.hidden || c?.state !== 'running') still = 0;
+  else if (c.currentTime !== clock) {
+    still = 0;
+    wait = 3;
+  } else if (++still >= wait) {
+    still = 0;
+    wait *= 2;
+    c.suspend()
+      .then(() => c.resume())
+      .catch(() => {});
   }
-  listening = false;
-  if (still)
-    c.suspend().then(
-      () => c.resume(),
-      () => {},
-    );
+  clock = c?.currentTime;
+}, 700);
+/**
+ * Android's Back is a swipe in from either edge, right where the thumbs are. So in camp the first one only shuts what's
+ * open, or asks. Browsers skip a step that a page adds before you've touched it, so this is done again after each touch.
+ */
+function guard() {
+  if (touch && !/iPhone|iPad|Mac/.test(navigator.userAgent) && G.phase === 'camp' && history.state !== 'camp')
+    history.pushState('camp', '');
 }
 addEventListener('pointerdown', wakeSound);
 addEventListener('pointerup', () => {
   wakeSound();
-  stuckSound();
   wakeMic();
-  // Android's Back is a swipe in from either edge, right where the thumbs are. So in camp the first one only shuts what's
-  // open, or asks. Browsers skip a step that a page adds before you've touched it.
-  if (G.phase === 'camp' && /android/i.test(navigator.userAgent) && history.state !== 'camp')
-    history.pushState('camp', '');
+  guard();
 });
 addEventListener('popstate', () => {
-  if (G.phase !== 'camp') return;
+  if (G.phase !== 'camp' || history.state === 'camp') return;
   if (ui.kind) ui.close();
   else ui.say('Go back once more to leave the camp.');
 });
@@ -1840,6 +1873,6 @@ addEventListener('click', e => e.detail && e.target.closest?.('#hud button')?.bl
 addEventListener('nopicture', () => {
   const t = 'The picture stopped. Close your browser and open the camp again.';
   if (G.phase === 'camp') ui.say(t, Infinity);
-  else $('#lead').textContent = t;
+  else trouble(t);
 });
 load().catch(fail);

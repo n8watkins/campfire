@@ -22,6 +22,8 @@ const WHO = process.env.IP_HEADER || (process.env.RENDER ? 'cf-connecting-ip' : 
   FILES = 5e8,
   // After that nobody hears you, but you still walk, sit and play: bytes a second for each camper at that address
   STRAW = 4000,
+  // and at this the day is over
+  END = DAY * 1.25,
   visits = new Map(),
   today = () => Math.floor(Date.now() / 864e5),
   visit = q => {
@@ -65,10 +67,20 @@ const fronts = new Map(),
 /** what a page from here may load and talk to: this server and nobody else, whoever wrote the code that asks */
 const law = host =>
   `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'${/^[\w.-]+(:\d+)?$/.test(host || '') ? ` wss://${host} ws://${host}` : ''}; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'`;
+const ENOUGH = `<!doctype html>
+<html lang="en">
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Camp Nightlong</title>
+<style>
+  body { margin: 12vh auto; padding: 0 28px; max-width: 32em; background: #0a111d; color: #eceadf; font: 20px/1.45 system-ui, sans-serif }
+</style>
+<h1>Camp Nightlong</h1>
+<p>A lot of people came in over your internet connection today, so the camp can't let anyone else in from there until tomorrow. A phone's own internet still works.</p>
+</html>`;
 const server = http.createServer(async (q, a) => {
   const v = visit(q);
   // a first visit is about sixty of these. Far more than a house full of campers needs gets no answer at all
-  if (++v.calls > 3000) return q.socket.destroy();
+  if (++v.calls > (v.files > FILES ? 200 : 3000)) return q.socket.destroy();
   v.files += 700; // even "nothing has changed" has a head and a tail
   let u;
   try {
@@ -113,8 +125,8 @@ const server = http.createServer(async (q, a) => {
     return a.end();
   }
   if (v.files > FILES) {
-    a.writeHead(429, { 'content-type': 'text/plain', 'retry-after': '3600' });
-    return a.end("That's a lot of camping for one day. Come back tomorrow.");
+    a.writeHead(429, { 'content-type': 'text/html; charset=utf-8', 'retry-after': '3600' });
+    return a.end(ENOUGH);
   }
   let body = f.buf;
   if (PACK.has(f.ext) && /\bbr\b/.test(q.headers['accept-encoding'] || '')) {
@@ -197,6 +209,10 @@ wss.on('connection', ws => {
       if (me) {
         if (me.ws !== ws) return;
         const tired = v.sent > DAY;
+        if (v.sent > END) {
+          camp.send(me, { t: 'tired', end: 1 });
+          return ws.close(1013, 'tomorrow');
+        }
         if (tired) {
           if (!me.tired) camp.send(me, { t: 'tired' });
           me.tired = true;
@@ -216,6 +232,10 @@ wss.on('connection', ws => {
       if (bin) return ws.terminate();
       const m = JSON.parse(b);
       if (m?.t !== 'hi') return ws.terminate();
+      if (v.sent > END) {
+        ws.send('{"t":"tired","end":1}');
+        return ws.close(1013, 'tomorrow');
+      }
       const k = typeof m.k === 'string' && m.k.length > 9 && m.k.length < 65 ? m.k : '',
         hi = { n: cleanName(m.n), a: Math.abs(m.a | 0) % 12, opus: !!m.opus, k },
         name = cleanCamp(m.camp); // all of it before a camp is made, or a bad hello leaves one behind each time
@@ -292,4 +312,4 @@ for (const s of ['SIGTERM', 'SIGINT'])
     server.close();
     setTimeout(() => process.exit(0), 700).unref();
   });
-export { server, camps, visits, sweep, DAY, FILES };
+export { server, camps, visits, sweep, DAY, END, FILES };

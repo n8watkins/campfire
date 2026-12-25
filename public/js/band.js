@@ -145,6 +145,7 @@ export class Band {
         if (h.done) return;
         h.done = true;
         const q = Math.max(at, C.currentTime);
+        if (q <= t) return s.stop(q); // it hasn't begun. Taking back its loudness would make it a loud one
         g.gain.cancelScheduledValues(q);
         g.gain.setTargetAtTime(0, q, tau);
         s.stop(q + tau * 7);

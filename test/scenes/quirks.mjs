@@ -39,6 +39,13 @@ export default async X => {
           .catch(() => ['gone']);
       },
       [x, y] = await mid(p, '#b-people');
+    await X.sleep(2600);
+    const first = await go(); // a swipe that starts at the edge is the very first thing you do
+    ok(
+      'Back asks first, before anything in camp was touched',
+      first[0] === 'camp' && /once more/.test(first[2]),
+      JSON.stringify(first),
+    );
     await p.touchscreen.tap(x, y);
     await X.sleep(400);
     const open = await p.evaluate(() => G.ui.kind),
@@ -84,11 +91,10 @@ export default async X => {
       c.suspend = () => ((window.stuck = false), S());
     });
     const dead = await clock();
-    await p.touchscreen.tap(300, 200);
-    await X.sleep(1200);
+    await X.sleep(3200);
     const alive = await clock();
     ok(
-      'sound that says it runs and stands still comes back at a touch',
+      'sound that says it runs and stands still comes back by itself',
       dead === 0 && alive > 0.3,
       `${alive.toFixed(2)} s`,
     );

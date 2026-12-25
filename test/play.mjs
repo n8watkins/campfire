@@ -79,6 +79,7 @@ const X = {
         delete h['content-length'];
         await r.fulfill({ body: b, headers: h });
       });
+    if (o.route) await o.route(c);
     const L = o.net ? await link(port, o.net) : null;
     if (L) p.link = L;
     await p.goto(`http://localhost:${L ? L.port : port}/?q=${o.q || 'lo'}${o.camp ? '&camp=' + o.camp : ''}`);

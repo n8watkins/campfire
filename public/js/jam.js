@@ -355,11 +355,12 @@ export class Jam {
       this.sound()
         .then(() => {
           if (my !== this.turn) return; // you put it down while it was loading
-          if (id) {
-            this.asked = real ? 'real' : 'tap';
-            G.net.send({ t: 'song', s: id });
-            if (real) this.begin('real');
-          } else this.begin(real ? 'real' : 'tap');
+          this.asked = id && !real ? 'tap' : '';
+          if (!id || real) {
+            // the microphone first. The song starts for the whole camp, and you may still be reading the browser's question
+            const there = this.begin(real ? 'real' : 'tap');
+            if (id) there.then(ok => ok && G.net.send({ t: 'song', s: id }));
+          } else G.net.send({ t: 'song', s: id });
         })
         .catch(() => G.ui.say("The instruments didn't load. Check your connection and try again."));
     };
@@ -408,7 +409,7 @@ export class Jam {
       G.voice.onframe = () => this.stamp();
       this.say(i & 255, 2);
       this.realLook();
-      return;
+      return true;
     }
     this.mode = this.S ? 'tap' : 'free';
     this.busy = true;

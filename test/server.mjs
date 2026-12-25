@@ -1,7 +1,7 @@
 // The camp's rules, checked over real connections with no browser. usage: node test/server.mjs
 import { performance } from 'node:perf_hooks';
 process.env.PORT = String(9900 + (process.pid % 90));
-const { server, camps, visits, sweep, DAY, FILES } = await import('../server/index.js'),
+const { server, camps, visits, sweep, DAY, END, FILES } = await import('../server/index.js'),
   { Ghost } = await import('./ghost.mjs'),
   { PILE } = await import('../public/js/world.js'),
   { PILE_START } = await import('../public/js/rules.js');
@@ -55,6 +55,17 @@ ok('nobody else can stop or replace your song', camp().song?.s === 'clementine')
 a.send({ t: 'stop' });
 await sleep(60);
 ok('but you can', camp().song === null);
+const bard = await come('Bard', { camp: 'bards' }),
+  bards = camps.get('bards');
+bard.send({ t: 'song', s: 'clementine' });
+await sleep(60);
+const sung = bards.song?.s;
+bards.caught(bards.P.get(bard.id));
+bard.send({ t: 'stop' });
+bard.send({ t: 'song', s: 'saints' });
+await sleep(60);
+ok('also from under the bear', sung === 'clementine' && bards.song === null);
+bard.close();
 
 // ---- the same person on a new connection
 const key = 'k'.repeat(36),
@@ -226,14 +237,35 @@ for (let i = 0; i < 40; i++) {
 }
 const more = visits.get('9.9.9.7').sent - s0;
 ok('and only a trickle more goes out for it', more < 25000, `${more} bytes in a second`);
-const visitor = () => fetch(url + '/js/main.js', { headers: { 'x-forwarded-for': '9.9.9.7' } });
+const visitor = (u = '/') => fetch(url + u, { headers: { 'x-forwarded-for': '9.9.9.7' } });
 ok('friends on the same Wi-Fi can still come in', (await visitor()).status === 200);
 visits.get('9.9.9.7').files = FILES + 1;
-ok('until fifty of them have', (await visitor()).status === 429);
-spent.close();
+const shut = await visitor();
+ok('until fifty of them have, and the next one is told why', shut.status === 429 && /tomorrow/.test(await shut.text()));
+visits.get('9.9.9.7').sent = END + 1;
+spent.ws.send('{"t":"ping","c":1}');
+await sleep(80);
+const late = new Ghost(url, 'Late', { camp: 'spent', ip: '9.9.9.7' });
+late.ready.catch(() => {});
+await sleep(200);
+ok(
+  'there is an end to it, with a word of why',
+  spent.ws.readyState > 1 &&
+    spent.got.json.filter(t => t === 'tired').length === 2 &&
+    late.ws.readyState > 1 &&
+    !late.id,
+);
+let answers = 0;
+for (let i = 0; i < 260; i++)
+  await visitor('/health').then(
+    () => answers++,
+    () => {},
+  );
+ok('even small answers run out', answers > 100 && answers < 200, `${answers} of 260`);
 await sleep(60);
 sweep();
 ok('and nobody gets a fresh share by taking it slowly', (await visitor()).status === 429);
+ok('but the others carry on', friend.ws.readyState === 1);
 friend.close();
 
 // ---- files

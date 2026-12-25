@@ -107,5 +107,25 @@ export default async X => {
   );
   await X.sleep(2500);
   ok('and have time to read it', /just got an update/.test(await says(b)), await says(b));
+  // somebody took your place in a full camp while your line was gone, and you were looking at something else
+  await a.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.away }));
+  await a.evaluate(() => (window.away = true));
+  await cut(a);
+  X.srv(
+    '{ const c = camps.get("main"), r = [...c.P.values()].find(p => p.name === "Robin"); r.ws.terminate(); c.leave(r); for (let i = 0; c.P.size < 24; i++) c.P.set(90000 + i, { ...[...c.P.values()][0], id: 90000 + i, key: "x" + i, seen: 1e15, ws: { readyState: 0, bufferedAmount: 0, send() {}, terminate() {} } }); }',
+  );
+  await X.sleep(500);
+  await mend(a);
+  await until(a, () => G.net.up);
+  await X.sleep(700);
+  const hid = await says(a);
+  await a.evaluate(() => ((window.away = false), document.dispatchEvent(new Event('visibilitychange'))));
+  await X.sleep(300);
+  const now = await says(a);
+  ok(
+    'moved to a second fire: you read it when you look again',
+    !/second fire/.test(hid) && /second fire/.test(now) && (await a.evaluate(() => G.camp)) === 'main-2',
+    [hid, now],
+  );
   console.log('errors', JSON.stringify([...a.errs, ...b.errs].filter(e => !/WebSocket|cut off/.test(e)).slice(0, 4)));
 };

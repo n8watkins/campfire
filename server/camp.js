@@ -283,7 +283,8 @@ export class Camp {
   }
   event(p, m) {
     // counted apart from sound and movement, so sitting down doesn't get lost behind a burst of voice
-    if (p.acts < 1 || (p.out && m.t !== 'ping')) return;
+    // whoever the bear has does nothing, except that their song may end
+    if (p.acts < 1 || (p.out && m.t !== 'ping' && m.t !== 'stop')) return;
     p.acts--;
     const id = p.id;
     switch (m.t) {

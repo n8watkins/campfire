@@ -451,9 +451,13 @@ export class Voice {
     } else if (body.length === 244) {
       const f = s.adp.dec(body),
         put = () =>
-          s.node.port.postMessage({ pcm: f, end, music: s.music, tag: s.music && seq % 25 === 0 ? seq : undefined }, [
-            f.buffer,
-          ]);
+          // somebody stopped in the middle of a note: silence right after it would click, the speaker's own fade doesn't
+          end && !lv
+            ? s.node.port.postMessage({ end, music: s.music })
+            : s.node.port.postMessage(
+                { pcm: f, end, music: s.music, tag: s.music && seq % 25 === 0 ? seq : undefined },
+                [f.buffer],
+              );
       // the last piece must not overtake the ones still being unpacked
       if (s.meta?.length && s.dec?.state === 'configured') s.dec.flush().then(put, put);
       else put();
@@ -500,6 +504,8 @@ export class Voice {
     s.dly.disconnect();
     s.g.disconnect();
     s.pan.disconnect();
+    // while this line is open the voice stays in memory for good, but closing it at once would lose the word to stop
+    setTimeout(() => s.node.port.close(), 300);
   }
   tick(dt) {
     this.own?.tick(dt);

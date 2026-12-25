@@ -60,7 +60,11 @@ export class Sound {
     this.people.connect(s1).connect(this.wet);
     this.music.connect(s2).connect(this.wet);
     try {
-      await C.audioWorklet.addModule(new URL('./worklets.js', import.meta.url));
+      await Promise.race([
+        C.audioWorklet.addModule(new URL('./worklets.js', import.meta.url)),
+        // a download that hangs would hold up every sound and your voice for good
+        new Promise((_, no) => setTimeout(() => no(new Error('slow')), 15000)),
+      ]);
     } catch (e) {
       C.close();
       this.ctx = null;
