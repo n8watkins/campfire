@@ -423,6 +423,7 @@ export class Voice {
         }
         const [q, end] = s.meta.shift() || [1, false];
         a.close();
+        if (s.bad > 0) s.bad -= 0.05; // twenty failures in a row mean rubbish, now and then one only means a tired phone
         s.node.port.postMessage({ pcm: f, end, music: s.music, tag: s.music && q % 25 === 0 ? q : undefined }, [
           f.buffer,
         ]);

@@ -139,7 +139,8 @@ class Speaker extends AudioWorkletProcessor {
       if (m.pcm) {
         if (m.tag !== undefined) this.tags.push([this.w, m.tag]);
         const x = m.pcm;
-        for (let i = 0; i < x.length; i++) this.b[(this.w + i) % this.N] = x[i];
+        // rubbish unpacks to something a hundred times too loud, or to no number at all, which would silence every filter
+        for (let i = 0; i < x.length; i++) this.b[(this.w + i) % this.N] = x[i] > 1 ? 1 : x[i] < -1 ? -1 : x[i] || 0;
         this.w += x.length;
         if (this.w - this.r > 38400) {
           this.r = this.w - this.tgt;
