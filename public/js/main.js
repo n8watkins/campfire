@@ -138,7 +138,6 @@ async function load() {
   last = performance.now();
   requestAnimationFrame(frame);
   who();
-  for (const i of [av + 1, av + 11]) Body.load(CAST[i % 12], tier).catch(() => {});
 }
 function wear(b, hello) {
   doll?.free();
@@ -149,14 +148,20 @@ function wear(b, hello) {
   if (hello) doll.gesture('wave');
 }
 let turn = 0;
+/** a camper is a megabyte or more, so the next one is fetched when somebody reaches for the arrows and not before */
+const reach = d => G.phase === 'door' && Body.load(CAST[(av + d + 12) % 12], G.tier).catch(() => {});
 async function cycle(d) {
   av = (av + d + 12) % 12;
   store.set('av', av);
   const n = ++turn;
   snd.tap?.();
-  const b = await Body.load(CAST[av], G.tier);
-  if (n === turn && G.phase === 'door') wear(b, true);
-  Body.load(CAST[(av + d + 12) % 12], G.tier).catch(() => {});
+  $('#door').classList.add('dressing');
+  const b = await Body.load(CAST[av], G.tier).catch(() => null);
+  if (n !== turn) return;
+  $('#door').classList.remove('dressing');
+  if (!b || G.phase !== 'door') return;
+  wear(b, true);
+  reach(d);
 }
 async function who() {
   if (G.phase !== 'door') return;
@@ -316,8 +321,13 @@ const all = () => {
 };
 
 // ================================================================= joining
-$('#prev').onclick = () => cycle(-1);
-$('#next').onclick = () => cycle(1);
+for (const [id, d] of [
+  ['#prev', -1],
+  ['#next', 1],
+]) {
+  $(id).onclick = () => cycle(d);
+  for (const e of ['pointerenter', 'pointerdown', 'focus']) $(id).addEventListener(e, () => reach(d));
+}
 addEventListener('keydown', e => {
   if (G.phase === 'door' && e.target.id !== 'name') {
     if (e.key === 'ArrowLeft') cycle(-1);

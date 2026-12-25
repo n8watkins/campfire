@@ -123,7 +123,8 @@ svg.i {
   border-color: var(--ember);
   color: #fff;
 }
-#b-cam.wait::after {
+#b-cam.wait::after,
+.dressing .arrow::after {
   content: '';
   position: absolute;
   inset: -3px;
@@ -133,9 +134,21 @@ svg.i {
   animation: round 1s linear infinite;
   pointer-events: none;
 }
+/* only when a camper takes a moment to arrive */
+.dressing .arrow::after {
+  border-color: transparent;
+  animation:
+    round 1s linear infinite,
+    ring 0.01s 0.35s forwards;
+}
 @keyframes round {
   to {
     transform: rotate(1turn);
+  }
+}
+@keyframes ring {
+  to {
+    border-top-color: var(--rim);
   }
 }
 .eye {
