@@ -901,9 +901,11 @@ function people() {
           'kettle',
           'granite',
         ],
-        r = crypto.getRandomValues(new Uint32Array(3));
+        r = crypto.getRandomValues(new Uint32Array(3)),
+        a = r[0] % w.length,
+        b = (a + 1 + (r[1] % (w.length - 1))) % w.length;
       // long enough that nobody finds it by guessing
-      location.search = `?camp=${w[r[0] % w.length]}-${w[r[1] % w.length]}-${r[2].toString(36)}`;
+      location.search = `?camp=${w[a]}-${w[b]}-${r[2].toString(36).padStart(7, '0')}`;
     };
   const l = s.querySelector('#look');
   if (l)

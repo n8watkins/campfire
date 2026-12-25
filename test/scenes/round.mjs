@@ -41,7 +41,11 @@ export default async X => {
   await Promise.all([p.waitForURL(u => u.searchParams.get('camp'), { timeout: 15000 }), p.click('#own')]);
   await p.waitForFunction(() => window.G?.phase === 'door', null, { timeout: 60000 });
   await X.sleep(1500);
-  ok('a private camp has a name nobody can guess', /camp=[a-z]+-[a-z0-9]{6,}/.test(p.url()), p.url().replace(was, ''));
+  ok(
+    'a private camp has a name nobody can guess',
+    /camp=([a-z]+)-(?!\1)[a-z]+-[a-z0-9]{7}$/.test(p.url()),
+    p.url().replace(was, ''),
+  );
   await X.shot(p, 'round-6-private');
   console.log('errors', JSON.stringify(p.errs.slice(0, 4)));
 };
