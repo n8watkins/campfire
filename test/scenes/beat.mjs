@@ -23,7 +23,7 @@ export default async X => {
     await listen(p, { music: 'snd.music' });
   }
   await a.evaluate(() => {
-    G.jam.starting = 'susanna';
+    G.jam.asked = 'tap';
     G.net.send({ t: 'song', s: 'susanna', len: 60000 });
   });
   await X.sleep(1300);

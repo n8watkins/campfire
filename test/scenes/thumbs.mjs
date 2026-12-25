@@ -72,6 +72,28 @@ export default async X => {
     if (G.me.seat >= 0) G.standUp();
   });
 
+  // the torch has a button too, on your feet or sitting down
+  const lamp = async () => {
+    await p.locator('#do button[aria-label="Do something"], #do button:has-text("Do something")').first().tap();
+    await X.sleep(350);
+    const b = p.locator('#sheet button', { hasText: 'Torch' });
+    if (!(await b.count())) return 'no button';
+    await b.first().tap();
+    await X.sleep(400);
+    await see(() => G.ui.close());
+    return see(() => G.me.hold);
+  };
+  ok('torch on by touch', (await lamp()) === 'torch');
+  ok('and off', (await lamp()) === '');
+  await see(() => G.sitOn(0));
+  await X.sleep(700);
+  ok('sitting down too', (await lamp()) === 'torch' && (await see(() => G.me.seat === 0)));
+  await see(() => {
+    G.putAway();
+    G.standUp();
+  });
+  await X.sleep(400);
+
   // one finger, normal taps: exactly one press each
   await see(() => {
     window.hits = 0;

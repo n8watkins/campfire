@@ -9,7 +9,11 @@ export class Ghost {
     this.off = 0;
     this.got = { state: 0, audio: 0, note: 0, json: [] };
     this.people = new Map();
-    const ws = (this.ws = new WebSocket(url.replace('http', 'ws') + '/ws', { headers: { origin: url } }));
+    // everyone comes from an address of their own, as they would in real life
+    const ip = this.o.ip || [10, 0, 0, 0].map(n => n || 1 + Math.floor(Math.random() * 250)).join('.'),
+      ws = (this.ws = new WebSocket(url.replace('http', 'ws') + '/ws', {
+        headers: { origin: url, 'x-forwarded-for': ip },
+      }));
     ws.binaryType = 'arraybuffer';
     ws.on('error', e => {
       this.err = e.message;

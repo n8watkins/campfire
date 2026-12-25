@@ -31,6 +31,7 @@ import {
   DEPTH_FS,
 } from './shaders.js';
 import * as W from './world.js';
+import { get } from './get.js';
 import { Fire } from './fire.js';
 import { Sky, Lake, MOON } from './sky.js';
 import { FX } from './fx.js';
@@ -57,9 +58,7 @@ const f16 = (() => {
 async function texArray(urls, size, srgb) {
   const bm = await Promise.all(
     urls.map(async u => {
-      const r = await fetch(u);
-      if (!r.ok) throw new Error(u + ' ' + r.status);
-      return createImageBitmap(await r.blob(), {
+      return createImageBitmap(await get(u), {
         premultiplyAlpha: 'none',
         colorSpaceConversion: 'none',
         resizeWidth: size,
@@ -235,12 +234,7 @@ export class Engine {
       return v;
     };
     const [ab, mc, mn, gc, gn, fc, fn] = await Promise.all([
-      step(
-        fetch(base + 'mesh/camp.bin').then(r => {
-          if (!r.ok) throw new Error('camp.bin ' + r.status);
-          return r.arrayBuffer();
-        }),
-      ),
+      step(get(base + 'mesh/camp.bin').then(b => b.arrayBuffer())),
       step(
         texArray(
           L.map(n => `${base}tex/${n}_c_${t}.webp`),

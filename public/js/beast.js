@@ -3,6 +3,7 @@ import { gl, program, buffer, vao, ATTR } from './gl.js';
 import { FRAME, UTIL, LIGHT, DEPTH_FS } from './shaders.js';
 import { v3, qt, clamp, lerp, smooth, damp, dampAngle, wrapPi } from './math.js';
 import { floorAt } from './world.js';
+import { get } from './get.js';
 import { BEAR } from './rules.js';
 
 const VS = `
@@ -68,9 +69,7 @@ export class Beast {
     this.ready = this.load();
   }
   async load() {
-    const r = await fetch(`./assets/mesh/bear_${this.E.hi ? 'hi' : 'lo'}.bin`);
-    if (!r.ok) throw new Error('bear ' + r.status);
-    const d = await r.arrayBuffer(),
+    const d = await (await get(`./assets/mesh/bear_${this.E.hi ? 'hi' : 'lo'}.bin`)).arrayBuffer(),
       n = new DataView(d).getUint32(4, true),
       H = JSON.parse(new TextDecoder().decode(new Uint8Array(d, 8, n))),
       o = 8 + n;

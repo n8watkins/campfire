@@ -238,9 +238,10 @@ export class Jam {
     while (L.mel[this.mi]?.b < b) this.mi++;
     this.words(L);
     for (const [id, q] of this.who) if (q.inst !== undefined && q.how === 'tap') this.part(id, q.inst, q.lvl);
-    if (who === G.me || this.starting === s.s) {
-      this.starting = null;
-      this.begin(this.how);
+    if (G.ui.kind === 'play') G.ui.close();
+    if (who === G.me) {
+      if (this.asked === 'tap') this.begin('tap');
+      this.asked = '';
     } else if (who) {
       G.ui.say(
         INST.includes(G.me.hold)
@@ -297,8 +298,13 @@ export class Jam {
   }
   offers() {
     const h = this.G.me.hold;
-    if (this.S && this.beat(this.now()) < this.S.L.end - 4)
-      return [{ id: 'join', label: `Join in on the ${NAME[h]}`, icon: h, w: 9, fn: () => this.sheet(true) }];
+    if (this.S) {
+      const b = this.beat(this.now()),
+        L = this.S.L;
+      if (b < L.end - 4)
+        return [{ id: 'join', label: `Join in on the ${NAME[h]}`, icon: h, w: 9, fn: () => this.sheet(true) }];
+      if (b < L.end + 3.5) return []; // the camp takes the next song when this one has rung out
+    }
     return [{ id: 'play', label: 'Play something', icon: h, w: 9, fn: () => this.sheet() }];
   }
   sheet(join) {
@@ -316,15 +322,15 @@ export class Jam {
         more: 'The same, with more to hit.',
         real:
           inst && h !== 'drum'
-            ? `Play your own ${h === 'guitar' ? 'guitar' : NAME[h]}, or sing. Friends hear it from where you're sitting. Wear headphones so your mic doesn't pick up the camp.`
-            : "Play or sing for real through your mic. Wear headphones so it doesn't pick up the camp.",
+            ? `Play your own ${NAME[h]}, or sing. Friends hear it from where you're sitting.`
+            : 'Play or sing for real through your mic. Friends hear it from where you are.',
       };
     const list = join
       ? ''
       : `<ul class="rows songs">${[['', 'No song, just play', 'Any note goes with any other.'], ...SONGS.map(s => [s.id, s.name, s.note])].map(([id, n, t]) => `<li><button data-s="${id}"><span><b>${esc(n)}</b><small>${esc(t)}</small></span></button></li>`).join('')}</ul>`;
     const s = G.ui.open(
       'play',
-      `<h2>${join ? esc(this.S.L.name) : inst ? `Play the ${NAME[h]}` : 'Sing something'}</h2>${inst ? `<div class="seg" role="radiogroup">${T3.map(([k, t]) => `<button role="radio" data-h="${k}" aria-checked="${k === how}">${t}</button>`).join('')}</div>` : ''}<p id="hownote">${note[how]}</p>${list}${join ? '<button class="wide" id="joinit">Join in</button>' : ''}`,
+      `<h2>${join ? esc(this.S.L.name) : inst ? `Play the ${NAME[h]}` : 'Sing something'}</h2>${inst ? `<div class="seg" role="radiogroup">${T3.map(([k, t]) => `<button role="radio" data-h="${k}" aria-checked="${k === how}">${t}</button>`).join('')}</div>` : ''}<p id="hownote">${note[how]}</p><label class="voice" id="ears" ${how === 'real' ? '' : 'hidden'}><input type="checkbox" ${store.get('ears') === '1' ? 'checked' : ''}/><span class="sw"></span><span>I'm wearing headphones<small>It sounds best with them. Without, the game has to filter itself out of your mic.</small></span></label>${list}${join ? '<button class="wide" id="joinit">Join in</button>' : ''}`,
     );
     if (!s) return;
     let pick = how;
@@ -333,22 +339,27 @@ export class Jam {
         pick = b.dataset.h;
         for (const q of s.querySelectorAll('[data-h]')) q.setAttribute('aria-checked', q === b);
         s.querySelector('#hownote').textContent = note[pick];
+        s.querySelector('#ears').hidden = pick !== 'real';
       };
+    s.querySelector('#ears input').onchange = e => store.set('ears', e.target.checked ? '1' : '0');
     const go = id => {
-      this.how = pick === 'real' ? 'real' : 'tap';
-      if (pick !== 'real') this.lvl = pick === 'more' ? 1 : 0;
+      const real = pick === 'real';
+      if (!real) this.lvl = pick === 'more' ? 1 : 0;
       if (inst) {
+        this.how = real ? 'real' : 'tap'; // singing once doesn't mean you want to play the guitar for real
         store.set('how', this.how);
         store.set('lvl', this.lvl);
       }
       G.ui.close();
+      const my = (this.turn = (this.turn || 0) + 1);
       this.sound()
         .then(() => {
+          if (my !== this.turn) return; // you put it down while it was loading
           if (id) {
-            this.starting = id;
-            G.net.send({ t: 'song', s: id, len: layout(id).len });
-            if (this.how === 'real') this.begin('real');
-          } else this.begin(this.how);
+            this.asked = real ? 'real' : 'tap';
+            G.net.send({ t: 'song', s: id });
+            if (real) this.begin('real');
+          } else this.begin(real ? 'real' : 'tap');
         })
         .catch(() => G.ui.say("The instruments didn't load. Check your connection and try again."));
     };
@@ -360,16 +371,27 @@ export class Jam {
     const G = this.G,
       h = G.me.hold,
       i = INST.indexOf(h);
+    if (i < 0 && how !== 'real') return;
+    // sounds take a while to load and a microphone takes a while to open. You may have put the thing down by then
+    const my = (this.turn = (this.turn || 0) + 1);
     try {
       await this.sound();
     } catch {
       return;
     }
+    if (my !== this.turn) return;
     if (how === 'real') {
       if (!G.voice.music) this.talking = G.voice.live;
+      G.voice.phones = store.get('ears') === '1';
       if (!G.voice.music || !G.voice.live)
         try {
-          await G.voice.start(true);
+          if (!(await G.voice.start(true))) return;
+          if (my !== this.turn) {
+            G.voice.stop();
+            if (this.talking) await G.voice.start(false);
+            G.micLook();
+            return;
+          }
           G.micLook();
         } catch (e) {
           G.ui.say(
@@ -377,6 +399,7 @@ export class Jam {
               ? "Your microphone is blocked. Allow it in your browser's site settings."
               : 'No microphone found.',
           );
+          G.micLook();
           return;
         }
       this.mode = 'real';
@@ -387,7 +410,6 @@ export class Jam {
       this.realLook();
       return;
     }
-    if (i < 0) return;
     this.mode = this.S ? 'tap' : 'free';
     this.busy = true;
     document.body.classList.add('playing');
@@ -408,6 +430,8 @@ export class Jam {
     this.lanes();
   }
   leave(quiet) {
+    this.turn = (this.turn || 0) + 1;
+    this.asked = '';
     if (!this.mode) return;
     const real = this.mode === 'real',
       was = this.mode;
@@ -430,7 +454,7 @@ export class Jam {
     if (this.G.net.up) this.tell(KIND.LEFT, []);
     if (
       !quiet &&
-      was === 'tap' &&
+      was !== 'free' &&
       this.S?.by === this.G.me.id &&
       ![...this.who.values()].some(q => q.inst !== undefined)
     )
@@ -645,6 +669,9 @@ export class Jam {
     this.band.move(q.c, [P[0], P[1] + 0.9, P[2]]);
     return q.c;
   }
+  hush(id) {
+    return !!this.G.voice?.muted.has(id);
+  }
   remote(who, d) {
     if (!who) return;
     const k = d.getUint8(0),
@@ -661,14 +688,19 @@ export class Jam {
       this.part(who.id, u(1), u(2));
       return;
     }
+    if (this.hush(who.id)) return;
     let q = this.who.get(who.id);
-    if (!q) q = this.part(who.id, u(1) & 3, k === KIND.FREE ? 3 : 0);
+    if (!q) {
+      if (k === KIND.HIT || k === KIND.MISS || k === KIND.OFF) return; // these don't say which instrument it is
+      q = this.part(who.id, u(1) & 3, k === KIND.FREE ? 3 : 0);
+    }
     q.last = this.now();
     if (!this.band?.ready) {
       if (this.snd.ready) this.sound().catch(() => {});
       return;
     }
     const C = this.snd.ctx;
+    if (!this.snd.on) return;
     if (k === KIND.FREE) {
       q.inst = u(1) & 3;
       this.sing(this.chan(q), INST[q.inst], FREE[u(2) & 3], u(3) & 3, C.currentTime + 0.01, 0.85, q.held, u(3) & 3);
@@ -722,7 +754,8 @@ export class Jam {
     b.setUint8(1, KIND.STAMP);
     b.setUint16(2, v.seq, true);
     const mic = (v.st?.getAudioTracks()[0]?.getSettings?.().latency || 0.012) * 1000;
-    b.setFloat64(4, this.now() - this.out - mic - this.lag, true);
+    // 20: a piece of sound is sent when it's complete, and this is about its first moment
+    b.setFloat64(4, this.now() - 20 - this.out - mic - this.lag, true);
     this.G.net.raw(b.buffer);
   }
   /** line the live players up: each one's sound says which moment of the song it belongs to */
@@ -733,16 +766,22 @@ export class Jam {
       order = id => (INST[this.who.get(id)?.inst] ? 0 : 1e6) + id,
       mine = this.mode === 'real' ? (INST.includes(this.G.me.hold) ? 0 : 1e6) + me : Infinity,
       L = [];
-    for (const s of v?.sp.values() || []) if (s.music && now - s.last < 1500 && s.lag !== undefined) L.push(s);
+    for (const s of v?.sp.values() || [])
+      if (s.music && !this.hush(s.id) && now - s.last < 1500 && s.lag !== undefined) L.push(s);
+    if (!Number.isFinite(this.lag)) this.lag = 0;
     const lead = L.filter(s => order(s.id) < mine);
     this.want = lead.length ? clamp(Math.max(...lead.map(s => s.lag)), 0, 900) : 0;
     const d = this.want - this.lag;
     this.lag += Math.abs(d) > 700 ? d : clamp(d, -dt * 45, dt * 45);
     if (Math.abs(this.want - this.lag) < 1) this.lag = this.want;
-    for (const s of L) v.hold(s, lead.includes(s) ? Math.max(0, this.lag - s.lag) : 0);
+    for (const s of v?.sp.values() || []) v.hold(s, lead.includes(s) ? Math.max(0, this.lag - s.lag) : 0);
   }
   plan() {
     if (!this.band?.ready || !this.G.net?.up) return;
+    // a phone call stops the sound but not the clock on the wall. Don't pile up notes that would all come out at once
+    const c = this.snd.ctx.currentTime;
+    if (c === this.ct) return;
+    this.ct = c;
     const S = this.S,
       now = this.now(),
       hor = now + 230;
@@ -752,7 +791,7 @@ export class Jam {
         continue;
       }
       if (q.c) this.chan(q);
-      if (!S || !q.chart) continue;
+      if (!S || !q.chart || this.hush(id)) continue;
       if (now - q.last > 3600) q.trust = 0;
       for (let e; (e = q.chart[q.i]) && this.ms(e.b) < hor; q.i++)
         if (q.trust > 0.4) {
@@ -764,7 +803,7 @@ export class Jam {
     }
     if (!S) return;
     const L = S.L,
-      P = [...this.who.values()].filter(q => q.how === 'real' || q.trust > 0.4),
+      P = [...this.who.values()].filter(q => (q.how === 'real' || q.trust > 0.4) && !this.hush(q.id)),
       has = i => P.some(q => q.how === 'tap' && q.inst === i) || (this.mode === 'tap' && this.inst === i),
       live = this.mode === 'real' || P.some(q => q.how === 'real'),
       band = this.back || this.mode !== 'real',
@@ -1179,10 +1218,6 @@ export class Jam {
         b.textContent = this.back ? 'Backing off' : 'Backing on';
         if (!this.back) for (const h of this.ring) h?.stop(undefined, 0.1);
       };
-    if (!store.get('phones')) {
-      store.set('phones', 1);
-      this.G.ui.say('Headphones on, so your mic only hears you.', 6000);
-    }
   }
   strip(b) {
     const L = this.S.L,

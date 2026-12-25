@@ -52,7 +52,7 @@ export default async X => {
   await a.evaluate(() => {
     G.jam.how = 'tap';
     return G.jam.sound().then(() => {
-      G.jam.starting = 'clementine';
+      G.jam.asked = 'tap';
       G.net.send({ t: 'song', s: 'clementine', len: 60000 });
     });
   });

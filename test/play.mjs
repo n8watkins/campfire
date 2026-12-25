@@ -94,6 +94,10 @@ const X = {
     await p.fill('#name', p.name);
     await p.click('#go');
     await p.waitForFunction(() => window.G.phase === 'camp', null, { timeout: 60000 });
+    // you're in camp before your sound and microphone are ready
+    if (voice === true)
+      await p.waitForFunction(() => G.voice.live || G.micErr, null, { timeout: 6000 }).catch(() => {});
+    else await p.waitForFunction(() => G.snd.ready || G.micErr, null, { timeout: 20000 }).catch(() => {});
   },
   /** run a line of code inside the server */
   srv: code => srv.stdin.write(code.replace(/\n/g, ' ') + '\n'),

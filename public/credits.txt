@@ -43,7 +43,7 @@ Harmonica and hand drums
 
 Face tracking, used only if you switch your camera on
   public/vendor/mediapipe-1.5.0
-  MediaPipe Tasks Vision 1.5.0. Copyright 2023 The MediaPipe Authors.
+  MediaPipe Tasks Vision 1.5.0. Copyright The MediaPipe Authors.
   Apache License 2.0. vision_bundle.mjs, vision_wasm_module_internal.js,
   vision_wasm_module_internal.wasm, LICENSE and NOTICE are unchanged from the npm
   package @mediapipe/tasks-vision 1.5.0.
@@ -53,7 +53,8 @@ Face tracking, used only if you switch your camera on
   https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
   The LICENSE in that folder covers the model too. NOTICE lists the other software
   built into the library. One part, Eigen, is under the Mozilla Public License
-  2.0; its source is at https://eigen.googlesource.com/mirror/
+  2.0; its source is at https://eigen.googlesource.com/mirror/ and
+  https://gitlab.com/libeigen/eigen
   Google's library normally sends usage reports to Google. This game blocks them.
 
 Lettering
@@ -75,7 +76,22 @@ Server
   ws, MIT licence, installed from npm and not copied here.
   https://github.com/websockets/ws
 
-The songs are traditional, and old enough to belong to everybody.
+Songs
+  public/js/songs.js
+  Old songs, in the public domain in the United States. Some old spellings were
+  made modern, and the tunes and chords were written out for this game.
+  Oh My Darling, Clementine: credited to Percy Montrose, 1884.
+  Michael, Row the Boat Ashore: sung by freed people on the Port Royal Islands.
+  Tune and words from Slave Songs of the United States, by William Francis Allen,
+  Charles Pickard Ware and Lucy McKim Garrison, 1867.
+  She'll Be Coming 'Round the Mountain, When the Saints Go Marching In and Red
+  River Valley: traditional.
+  Oh! Susanna: Stephen C. Foster, 1848. It was sung in blackface minstrel shows.
+  Its racist verse is not used here.
+  Home on the Range: credited to Brewster Higley and Daniel Kelley. Words as in
+  John A. Lomax, Cowboy Songs and Other Frontier Ballads, 1910.
+  Amazing Grace: words by John Newton, 1779. Tune: New Britain, printed in
+  Virginia Harmony, 1831.
 
 ------------------------------------------------------------------------------
 

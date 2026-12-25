@@ -1,5 +1,6 @@
 // People: skinned characters with motion-capture clips, layered gestures, foot planting, two-handed props and a face.
 import { gl, loadTex, buffer, vao, ATTR } from './gl.js';
+import { get as file } from './get.js';
 import { v3, qt, clamp, lerp, damp, dampAngle, smooth, wrapPi, TAU } from './math.js';
 import { ground, floorAt, SEATS } from './world.js';
 import { VIS } from './visemes.js';
@@ -29,11 +30,7 @@ const OWN = new Set(
   ),
 );
 
-const get = async u => {
-  const r = await fetch(u);
-  if (!r.ok) throw new Error(u + ' ' + r.status);
-  return r.arrayBuffer();
-};
+const get = async u => (await file(u)).arrayBuffer();
 const head = ab => {
   const dv = new DataView(ab),
     n = dv.getUint32(4, true);
@@ -577,7 +574,7 @@ export class Person {
       const c = C.c[this.gest],
         full = this.gFull && this.mode === 'stand' && !moving;
       this.gt += dt;
-      const end = c.loop ? (this.gLen ?? 1e9) : c.dur,
+      const end = c.loop && this.gFull ? 1e9 : c.dur, // a dance goes on until you walk off
         tgt = this.gt > end - 0.35 ? 0 : 1;
       this.gw = damp(this.gw, tgt, 8, dt);
       if (this.gt >= end && this.gw < 0.03) this.gest = null;

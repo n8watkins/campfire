@@ -35,7 +35,7 @@ export default async X => {
     return G.jam.sound().then(() => {
       G.jam.lvl = 1;
       G.jam.how = 'tap';
-      G.jam.starting = 'clementine';
+      G.jam.asked = 'tap';
       G.net.send({ t: 'song', s: 'clementine', len: 60000 });
     });
   }, phone);

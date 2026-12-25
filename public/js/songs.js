@@ -61,7 +61,7 @@ export const SONGS = [
       ],
       [
         'v',
-        'Sis-ter, | help to trim the | sail, / Hal-le- | lu- | jah. / Sis-ter, | help to trim the | sail, / Hal-le- | lu-_ | jah.',
+        'Sis-ter, | help to trim that | boat, / Hal-le- | lu- | jah. / Sis-ter, | help to trim that | boat, / Hal-le- | lu-_ | jah.',
       ],
       [
         'v',
@@ -100,7 +100,7 @@ export const SONGS = [
       ],
       [
         'v',
-        "Oh, we'll | all go out to | meet her when she | comes. | / Oh, we'll | all go out to | meet her when she | comes. | / Oh, we'll | all go out to | meet her, / yes, we'll | all go out to | meet her, / yes, we'll | all go out to | meet her when she | comes. |",
+        'Oh, we | will all go to | meet her when she | comes. | / Oh, we | will all go to | meet her when she | comes. | / Oh, we | will all go to | meet her, / oh, we | will all go to | meet her, / oh, we | will all go to | meet her when she | comes. |',
       ],
     ],
   },
@@ -131,7 +131,7 @@ export const SONGS = [
       ],
       [
         'v',
-        'Oh, when the | stars | fall from the | sky, | / oh, when the | stars fall | from the | sky, | / oh Lord, I | want to | be in that | num-ber | / when the | stars fall | from the | sky. |',
+        'Oh, when the | stars | be-gin to | fall, | / oh, when the | stars be- | gin to | fall, | / oh Lord, I | want to | be in that | num-ber | / when the | stars be- | gin to | fall. |',
       ],
     ],
   },
@@ -148,25 +148,25 @@ export const SONGS = [
     parts: {
       v: {
         ch: 'G G G D7 G C D7 G',
-        mel: '-5/.5 1/.5 | 3/1 3/.75 2/.25 1/1 2/.75 1/.25 | -6/.5 1/2.5 -5/.5 1/.5 | 3/1 1/.5 3/.5 5/1 4/.5 3/.5 | 2/3 5/.5 4/.5 | 3/1 3/.5 2/.5 1/1 2/.5 3/.5 | 5/.5 4/2.5 -6/.5 -6/.5 | -5/1 -7/.5 1/.5 2/1 3/.5 2/.5 | 1/3',
+        mel: '-5/.5 1/.5 | 3/1 3/.5 3/.5 3/1 2/.5 3/.5 | 2/.5 1/2.5 -5/.5 1/.5 | 3/1 1/.5 3/.5 5/1 4/.5 3/.5 | 2/3 5/.5 4/.5 | 3/1 3/.5 2/.5 1/1 2/.5 3/.5 | 5/.5 4/2.5 -6/.5 -6/.5 | -5/1 -7/.5 1/.5 2/1 3/.5 2/.5 | 1/3',
       },
     },
     sing: [
       [
         'v',
-        'From this | val-ley they say you are | go-ing, / we will | miss your bright eyes and sweet | smile, / for they | say you are tak-ing the | sun-shine / that has | bright-ened our path-way a- | while.',
+        'From this | val-ley they say you are | go-ing, / we will | miss your bright eyes and sweet | smile, / for they | say you are tak-ing the | sun-shine / that has | bright-ened our path-ways a | while.',
       ],
       [
         'v',
-        'Come and | sit by my side if you | love me, / do not | hast-en to bid me a- | dieu, / but re- | mem-ber the Red Riv-er | Val-ley / and the | cow-boy who loved you so | true.',
+        'Come and | sit by my side if you | love me, / do not | hast-en to bid me a- | dieu, / but re- | mem-ber the Red Riv-er | Val-ley / and the | girl that has loved you so | true.',
       ],
       [
         'v',
-        "Won't you | think of the val-ley you're | leav-ing? / Oh, how | lone-ly, how sad it will | be. / Oh, _ | think of the fond heart you're | break-ing, / and the | grief you are caus-ing to | me.",
+        'From this | val-ley they say you are | go-ing, / we will | miss your bright eyes and sweet | smile, / for they | say you are tak-ing the | sun-shine / that has | bright-ened our path-ways a | while.',
       ],
       [
         'v',
-        'Come and | sit by my side if you | love me, / do not | hast-en to bid me a- | dieu, / but re- | mem-ber the Red Riv-er | Val-ley / and the | cow-boy who loved you so | true.',
+        'Come and | sit by my side if you | love me, / do not | hast-en to bid me a- | dieu, / but re- | mem-ber the Red Riv-er | Val-ley / and the | girl that has loved you so | true.',
       ],
     ],
   },
@@ -269,7 +269,7 @@ export const SONGS = [
       ],
       [
         'v',
-        "Through | man-y_ | dan-gers, | toils and | snares, / I | have al-_ | read-y | come. | / 'Tis | grace_ hath_ | brought me | safe_ thus_ | far, / and | grace will_ | lead me | home. |",
+        "Through | man-y_ | dan-gers, | toils and | snares, / I | have al-_ | read-y | come. | / 'Tis | grace_ has_ | brought me | safe_ thus_ | far, / and | grace will_ | lead me | home. |",
       ],
     ],
   },

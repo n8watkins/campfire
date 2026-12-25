@@ -1,5 +1,7 @@
 # Camp Nightlong
 
+**[Play it here](https://camp-nightlong.onrender.com)**
+
 A campsite you walk around in with your friends, in the browser. Everyone controls their own character and talks with their own voice. Keep the fire up: the night doesn't end, and there's a bear.
 
 ![Six friends around a campfire at night, one playing guitar and one on a hand drum](public/assets/card.jpg)
@@ -24,7 +26,7 @@ Add `?camp=anything-you-like` to the address for a camp of your own.
 | Walk               | Left thumb                        | `W` `A` `S` `D` or the arrow keys, `Shift` to run           |
 | Look around        | Drag anywhere else, pinch to zoom | Drag with the mouse, wheel to zoom                          |
 | Do what's offered  | Tap the round button              | `E` or `Space` for the main one, `R` and `T` for the others |
-| Torch              | Pick it up in camp                | `F`                                                         |
+| Torch              | "Do something"                    | `F`                                                         |
 | Put something away | Tap its button                    | `Q`                                                         |
 | Microphone         | Top right                         | `M`                                                         |
 | Wave, dance, laugh | "Do something"                    | `G`, or `1` to `8`                                          |
@@ -49,6 +51,7 @@ It's one small Node server that hands out the game and keeps every camp in step 
 - Start: `npm start`
 - Health check: `/health`
 - It listens on `PORT`
+- Behind a proxy that names visitors in its own header, set `IP_HEADER` to that header, so one visitor's limits don't fall on everybody
 
 Camps live in memory. Restarting the server puts everyone back in camp a second later, with a fresh fire.
 
@@ -75,7 +78,7 @@ There's no game engine. The drawing, the walking, the sound and the network code
 npm test
 ```
 
-That checks the songs. The rest drive real browsers, so they need [Playwright](https://playwright.dev) with Chromium, and `ffmpeg`:
+That checks the songs, and the server's rules over real connections. The rest drive real browsers, so they need [Playwright](https://playwright.dev) with Chromium, and `ffmpeg`:
 
 ```bash
 node test/play.mjs out test/scenes/drop.mjs
@@ -85,4 +88,4 @@ node test/play.mjs out test/scenes/drop.mjs
 
 The campers and their movement come from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT). The guitar is adapted from [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) by Nicholaus P. Brosowsky ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), from recordings by the University of Iowa Electronic Music Studios. The banjo is adapted from Fluid (R3) SoundFont by Frank Wen, through [MIDI.js Soundfonts](https://github.com/gleitz/midi-js-soundfonts) by Benjamin Gleitzman ([CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/)). The harmonica and drums are from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (CC0). Face tracking is Google's [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0), and the lettering is [National Park](https://github.com/benhoepner/National-Park) (OFL 1.1).
 
-What was changed, and every licence in full, is in [public/credits.txt](public/credits.txt). The files in `public/assets/people`, `public/assets/snd`, `public/fonts` and `public/vendor` keep their own licences.
+What was changed, where the songs come from, and each licence or a link to it: [public/credits.txt](public/credits.txt). The files in `public/assets/people`, `public/assets/snd`, `public/fonts` and `public/vendor` keep their own licences.

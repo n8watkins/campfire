@@ -14,11 +14,18 @@ export class Sound {
     this.hush = 0;
   }
   /** must be called from a tap or key press */
-  async start() {
-    if (this.ctx) {
-      this.ctx.resume();
-      return;
-    }
+  start() {
+    this.ctx?.resume();
+    return (this.going ??= this.build().catch(e => {
+      this.going = null; // so the next tap starts over
+      throw e;
+    }));
+  }
+  /** awake and making sound. A phone call stops the sound card's clock, and whatever is asked for meanwhile would all come out at once */
+  get on() {
+    return this.ready && this.ctx.state === 'running';
+  }
+  async build() {
     try {
       // or an iPhone with its silent switch on plays nothing at all
       if (navigator.audioSession) navigator.audioSession.type = 'playback';
@@ -56,7 +63,7 @@ export class Sound {
       await C.audioWorklet.addModule(new URL('./worklets.js', import.meta.url));
     } catch (e) {
       C.close();
-      this.ctx = null; // so the next tap starts over
+      this.ctx = null;
       throw e;
     }
     this.fireN = new AudioWorkletNode(C, 'fire', { numberOfInputs: 0, outputChannelCount: [1] });
@@ -458,7 +465,7 @@ export class Sound {
   }
   /** play a sound at a place. o: {v volume, r pitch, ref, wet} */
   play(b, x, y, z, o = {}) {
-    if (!this.ready || !b) return;
+    if (!this.on || !b) return;
     if (Array.isArray(b)) b = b[(Math.random() * b.length) | 0];
     const C = this.ctx,
       s = C.createBufferSource(),
@@ -491,7 +498,7 @@ export class Sound {
   }
   /** bear: how close danger is, 0..1. crickets hold their breath */
   tick(dt, level, wind, danger) {
-    if (!this.ready) return;
+    if (!this.on) return;
     const C = this.ctx,
       t = C.currentTime,
       p = this.pos;

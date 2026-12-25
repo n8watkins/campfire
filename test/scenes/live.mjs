@@ -45,8 +45,8 @@ export default async X => {
       o.start(t);
     };
     G.jam.how = 'real';
-    G.jam.starting = 'susanna';
-    G.net.send({ t: 'song', s: 'susanna', len: 60000 });
+    G.net.send({ t: 'song', s: 'susanna' });
+    return G.jam.begin('real');
   });
   await X.sleep(1500);
   await m.evaluate(() => {

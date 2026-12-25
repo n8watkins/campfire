@@ -64,6 +64,7 @@ export const G = {
   flights: [],
   phone,
   chips: [],
+  hushed: new Set(), // by name, because the numbers change when somebody comes back
 };
 window.G = G;
 const ui = (G.ui = new Ui(!touch)),
@@ -205,6 +206,7 @@ class Camper {
     const l = t - s.t;
     this.late = l > this.late ? Math.min(420, l) : this.late + (l - this.late) * 0.01;
     const b = this.buf;
+    if (b.length && s.t < b[b.length - 1].t - 5000) b.length = 0; // the camp's clock started over
     if (b.length && s.t <= b[b.length - 1].t) return;
     b.push(s);
     if (b.length > 40) b.shift();
@@ -344,56 +346,57 @@ $('#enter').addEventListener('submit', async e => {
   $('#name').blur();
   $('#go').disabled = true;
   $('#go').textContent = 'Walking in…';
-  try {
-    await snd.start();
-  } catch (x) {
-    console.warn('sound', x);
-  }
+  // Sound and microphone get ready on the way. Nobody stands at the gate because a question went unanswered.
+  const sound = snd.start().catch(x => console.warn('sound', x));
   G.voice = new Voice(snd, { now: () => G.net.now(), raw: b => G.net?.raw(b) }, k => {
-    if (k === 'ended') {
-      micLook();
-      ui.say('Your microphone was disconnected.');
+    if (k !== 'ended') return;
+    if (G.jam.mode === 'real') {
+      G.jam.talking = false;
+      G.jam.leave();
     }
+    micLook();
+    ui.say('Your microphone was disconnected.');
   });
   G.voice.opus = G.opus;
-  let micErr = '';
-  if (wantMic) {
-    const ask = setTimeout(() => {
-      $('#who').textContent = 'Your browser is asking to use the microphone. Answer that and you walk in.';
-    }, 700);
-    try {
-      await G.voice.start(false);
-    } catch (x) {
-      micErr =
-        x.name === 'NotAllowedError'
-          ? "Your microphone is blocked, so friends can't hear you. You can allow it in your browser's settings."
-          : 'No microphone found. You can still hear everyone.';
-    }
-    clearTimeout(ask);
-    $('#who').textContent = '';
-  }
-  if (!snd.ready) micErr = NOSOUND;
   me.name = name;
   me.p = doll;
   doll = null;
   me.p.onstep = (p, sp) => snd.step(p.vp[0], p.vp[1], p.vp[2], onDock(p.vp[0], p.vp[2]), sp, true);
   G.jam ??= new Jam(G);
-  G.micErr = micErr;
   // the key is how the camp knows it's still you when your phone swaps Wi-Fi for cellular
   G.net = new Net({ n: name, a: worn, camp, opus: G.opus, k: crypto.randomUUID?.() || String(Math.random()) }, onNet);
   micLook();
   joinTimer = setTimeout(() => {
     if (G.phase === 'joining') $('#who').textContent = 'Still trying to reach the camp. Check your connection.';
   }, 6000);
+  await sound;
+  if (!snd.ready) G.micErr = NOSOUND;
+  else {
+    if (G.jam.S) G.jam.sound().catch(() => {});
+    if (wantMic)
+      try {
+        await G.voice.start(false);
+      } catch (x) {
+        G.micErr =
+          x.name === 'NotAllowedError'
+            ? "Your microphone is blocked, so friends can't hear you. You can allow it in your browser's settings."
+            : 'No microphone found. You can still hear everyone.';
+      }
+  }
+  micLook();
+  if (G.micErr && G.phase === 'camp') ui.say(G.micErr, 6500);
 });
 let joinTimer = 0;
 function begin(m) {
   clearTimeout(joinTimer);
-  const fresh = G.phase !== 'camp';
+  const fresh = G.phase !== 'camp',
+    was = me.out;
+  if (me.id !== m.id) me.cuts = 0;
   me.id = m.id;
   me.out = !!m.out;
   G.net.hi.camp = m.camp;
   for (const r of [...G.R.values()]) forget(r.id);
+  G.voice?.muted.clear(); // the ones you muted are remembered by name
   for (const c of m.people) meet(c);
   G.logs = m.logs.map(g => ({ ...g }));
   G.pile = m.pile;
@@ -428,7 +431,8 @@ function begin(m) {
       setTimeout(
         () =>
           ui.say(
-            G.micErr ||
+            (m.camp !== camp && "That camp is full, so you're at a second fire.") ||
+              G.micErr ||
               (touch
                 ? 'Left thumb walks. Right thumb looks around.'
                 : 'W A S D to walk, drag to look, E to do things.'),
@@ -438,21 +442,40 @@ function begin(m) {
       );
     }, 620);
   } else {
-    if (!me.out) ui.black(false);
+    if (was && !me.out) wake(m.at); // the bear left while you were away
     if (me.hold === 'log' && !m.log) hold('');
     if (me.seat >= 0) G.net.send({ t: 'sit', i: me.seat });
-    if (m.v === G.v) ui.say("You're back in camp.");
+    me.key = ''; // say where you are now, even if you haven't moved and nobody is looking at this page
+    send(1);
+    if (m.v === G.v) G.net.told && ui.say("You're back in camp.");
     else ui.say('The camp just got an update. Reload the page when it suits you.', 9000);
   }
   G.v ??= m.v;
+}
+/** on your feet again by your tent */
+function wake(at) {
+  me.out = false;
+  [me.x, me.z, me.yaw] = at;
+  const p = me.p;
+  p.pos = [me.x, floorAt(me.x, me.z), me.z];
+  p.yaw = me.yaw;
+  p.first = true;
+  p.mode = 'stand';
+  p.start('idle', 0.01);
+  cam.yaw = me.yaw;
+  cam.pitch = -0.08;
+  cam.snap = true;
+  ui.black(false);
 }
 function meet(c) {
   forget(c.id);
   const r = new Camper(c.id, c.n, c.a);
   if (c.s) r.buf.push({ sp: 0, pitch: 0, look: 0, toast: 0, ...c.s, t: 0 });
+  r.seat = c.s?.seat ?? -1;
   r.out = !!c.out;
   r.outT = 9;
   G.R.set(c.id, r);
+  if (G.hushed.has(c.n)) G.voice?.mute(c.id, true);
   return r;
 }
 function forget(id) {
@@ -489,7 +512,7 @@ function onNet(k, a, b, c, d, e) {
       begin(a);
       break;
     case 'lost':
-      ui.say('Lost the camp. Finding the way back…', 9000);
+      ui.say('Lost the camp. Finding the way back…', 1e8); // until it's found
       break;
     case 'state':
       if (a !== me.id) G.R.get(a)?.push(b, c);
@@ -511,6 +534,7 @@ function onNet(k, a, b, c, d, e) {
       break;
     case 'in':
       meet(a.p);
+      G.jam.sayT = 0; // if you're playing, tell them what
       crowd();
       ui.say(`${a.p.n} walked into camp.`);
       break;
@@ -573,6 +597,13 @@ function onNet(k, a, b, c, d, e) {
       G.song = a.song;
       G.jam.song(a.song, a.by === me.id ? me : G.R.get(a.by));
       break;
+    case 'tired':
+      ui.say("You've used up today's share of this camp's internet. Friends can hear you again tomorrow.", 12000);
+      break;
+    case 'nosong':
+      G.jam.asked = '';
+      ui.say('Let this song finish first.');
+      break;
     case 'treats':
       G.treats = a.on;
       if (a.on) ui.say('Somebody found another bag of marshmallows.');
@@ -631,17 +662,7 @@ function onNet(k, a, b, c, d, e) {
     }
     case 'wake':
       if (a.id === me.id) {
-        me.out = false;
-        [me.x, me.z, me.yaw] = a.at;
-        me.p.pos = [me.x, floorAt(me.x, me.z), me.z];
-        me.p.yaw = me.yaw;
-        me.p.first = true;
-        me.p.mode = 'stand';
-        me.p.start('idle', 0.01);
-        cam.yaw = me.yaw;
-        cam.pitch = -0.08;
-        cam.snap = true;
-        ui.black(false);
+        wake(a.at);
         setTimeout(() => {
           me.p.gesture('stretch');
           ui.say('You wake up outside your tent. The night goes on.', 5000);
@@ -804,16 +825,23 @@ function emote(g) {
   me.p.gesture(g);
   G.net.send({ t: 'em', g });
 }
+function torch() {
+  if (me.hold === 'torch') putAway();
+  else if (!me.hold || me.hold === 'mug') take('torch');
+}
 function emotes() {
+  const L = EMO.filter(e => me.seat < 0 || !/^dance/.test(e[0])).map(([g, n, ic]) => [n, ic, () => emote(g)]);
+  if (!me.hold || me.hold === 'mug' || me.hold === 'torch')
+    L.push([me.hold === 'torch' ? 'Torch off' : 'Torch', 'torch', torch]);
   const s = ui.open(
     'emotes',
-    `<h2>Do something</h2><div class="grid">${EMO.map((e, i) => `<button data-i="${i}">${icon(e[2])}${e[1]}</button>`).join('')}</div>`,
+    `<h2>Do something</h2><div class="grid">${L.map((e, i) => `<button data-i="${i}">${icon(e[1])}${e[0]}</button>`).join('')}</div>`,
   );
   if (s)
     for (const b of s.querySelectorAll('[data-i]'))
       b.onclick = () => {
         ui.close();
-        emote(EMO[b.dataset.i][0]);
+        L[b.dataset.i][2]();
       };
 }
 function people() {
@@ -828,8 +856,11 @@ function people() {
   for (const b of s.querySelectorAll('[data-m]'))
     b.onclick = () => {
       const id = +b.dataset.m,
+        n = G.R.get(id)?.name,
         on = !G.voice?.muted.has(id);
       G.voice?.mute(id, on);
+      if (n) on ? G.hushed.add(n) : G.hushed.delete(n);
+      if (on) G.jam.drop(id); // and whatever they had planned to play
       b.textContent = on ? 'Unmute' : 'Mute';
     };
   s.querySelector('#copy').onclick = async e => {
@@ -897,7 +928,7 @@ function instruments() {
         note: 'Sing along through your microphone',
         fn: () => {
           if (me.hold) putAway();
-          G.jam.sheet();
+          G.jam.sheet(!!G.jam.S && G.jam.beat(G.jam.now()) < G.jam.S.L.end - 4);
         },
       }),
   );
@@ -915,17 +946,15 @@ async function toggleMic() {
     if (G.jam.mode === 'real') {
       G.jam.talking = false;
       G.jam.leave();
-      ui.say("Your mic's off.");
-      return;
-    }
-    v.stop();
+    } else v.stop();
+    store.set('voice', '0');
     micLook();
     ui.say("Your mic's off.");
     return;
   }
   try {
     await snd.start();
-    await v.start(false);
+    if ((await v.start(false)) === false) return;
     store.set('voice', '1');
     ui.say("Your mic's on. Your character talks when you do.");
   } catch (e) {
@@ -1126,7 +1155,7 @@ function options() {
     if (b >= 0) add('sit', 'Sit down', 'sit', () => sitOn(b), 6.2 + mean(SEATS[b]));
   }
   if (seated) add('up', 'Get up', 'stand', standUp, 2);
-  if (!seated || !L.length) add('emo', 'Do something', 'wave', emotes, 0);
+  add('emo', 'Do something', 'wave', emotes, 0);
   return L.sort((a, b) => a.w - b.w).slice(-4);
 }
 const taken = i => {
@@ -1140,10 +1169,8 @@ input.on.key = c => {
   if (c === 'KeyE' || c === 'Space' || c === 'Enter') a[a.length - 1]?.fn();
   else if (c === 'KeyR') a[a.length - 2]?.fn();
   else if (c === 'KeyT') a[a.length - 3]?.fn();
-  else if (c === 'KeyF') {
-    if (me.hold === 'torch') putAway();
-    else if (!me.hold || me.hold === 'mug') take('torch');
-  } else if (c === 'KeyQ') {
+  else if (c === 'KeyF') torch();
+  else if (c === 'KeyQ') {
     if (me.hold) putAway();
   } else if (c === 'KeyM') toggleMic();
   else if (c === 'KeyG') emotes();
@@ -1431,7 +1458,7 @@ function frame(ts) {
       .filter((g, i, a) => a.findIndex(q => q.s === g.s) === i);
   for (const l of lamp)
     S.lamps.push({ ...l, i: l.i * (0.94 + 0.06 * Math.sin(G.t * 9 + l.k) * Math.sin(G.t * 5.3 + l.k)) });
-  fly(dt, S);
+  safe(() => fly(dt, S));
   if (G.bear) {
     prowl(dt);
     G.beast.update(dt, G.bear, now);
@@ -1444,7 +1471,7 @@ function frame(ts) {
     G.bear && G.beast.at ? clamp(1.3 - Math.hypot(G.beast.at[0] - cam.eye[0], G.beast.at[2] - cam.eye[2]) / 40) : 0;
   snd.tick(dt, G.level + (G.puff || 0) * 0.6, wind, dg);
   G.puff = Math.max(0, (G.puff || 0) - dt * 0.8);
-  G.jam?.tick(dt, now);
+  safe(() => G.jam?.tick(dt, now));
   G.face.tick();
   E.render(dt, view, S);
   if (G.phase === 'camp') {
@@ -1467,6 +1494,16 @@ function frame(ts) {
         ui.say("The fire's getting low. There's wood by the stump.");
       } else if (G.level > 0.7) G.low = 0;
     }
+  }
+}
+/** one bad number from somebody else's page mustn't stop the picture on yours */
+let hurt = 0;
+function safe(f) {
+  try {
+    f();
+  } catch (e) {
+    if (G.t > hurt) console.error(e);
+    hurt = G.t + 5;
   }
 }
 /** what the bear is staring at, and the noises it makes out there */
@@ -1582,8 +1619,8 @@ function hit(w, p, mine) {
     w.did = 2;
     const y = ground(STUMP.x, STUMP.z) + 0.5;
     snd.play(snd.b.chop, STUMP.x, y, STUMP.z, { v: 1, r: 0.92 + Math.random() * 0.16, wet: 0.5 });
-    G.cuts = (G.cuts || 0) + 1;
-    if (G.cuts % 3 === 0) snd.play(snd.b.split, STUMP.x, y, STUMP.z, { v: 0.9, wet: 0.4 });
+    w.cuts = (w.cuts || 0) + 1;
+    if (w.cuts % 3 === 0) snd.play(snd.b.split, STUMP.x, y, STUMP.z, { v: 0.9, wet: 0.4 });
     for (let i = 0; i < 9; i++)
       G.chips.push({
         p: [STUMP.x, y + 0.1, STUMP.z],
@@ -1592,7 +1629,7 @@ function hit(w, p, mine) {
         r: Math.random() * 6,
         s: 0.05 + Math.random() * 0.09,
       });
-    if (G.cuts % 3 === 0)
+    if (w.cuts % 3 === 0)
       for (const s of [-1, 1])
         G.chips.push({
           half: true,
@@ -1696,6 +1733,7 @@ document.addEventListener('visibilitychange', () => {
     last = performance.now();
     snd.ctx?.resume();
     if (G.phase === 'camp') awake();
+    setTimeout(wakeMic, 1500);
   }
 });
 addEventListener('pagehide', () => G.net?.close());
@@ -1703,8 +1741,35 @@ addEventListener('pagehide', () => G.net?.close());
 addEventListener('pageshow', e => {
   if (e.persisted) location.reload();
 });
-addEventListener('pointerdown', () => {
-  if (G.phase === 'camp' && !snd.ctx) snd.start().catch(() => {});
-  if (snd.ctx?.state === 'suspended' || snd.ctx?.state === 'interrupted') snd.ctx.resume();
+/** some phones give back a silent microphone after a phone call, until somebody asks for it again */
+function wakeMic() {
+  const v = G.voice,
+    n = performance.now();
+  if (!v?.live || !v.st?.getAudioTracks()[0]?.muted || n - (G.micT ?? -1e9) < 30000) return;
+  G.micT = n;
+  v.start(!!v.music)
+    .then(micLook)
+    .catch(() => {});
+}
+/** sound may only start from a touch, and which half of the touch counts depends on the browser */
+function wakeSound() {
+  if (G.phase === 'camp' && !snd.ready)
+    snd
+      .start()
+      .then(() => G.jam.S && G.jam.sound())
+      .catch(() => {});
+  if (snd.ctx && snd.ctx.state !== 'running' && snd.ctx.state !== 'closed') snd.ctx.resume();
+}
+addEventListener('pointerdown', wakeSound);
+addEventListener('pointerup', () => {
+  wakeSound();
+  wakeMic();
+});
+// a button you clicked with the mouse mustn't take the next press of Enter or Space as well
+addEventListener('click', e => e.detail && e.target.closest?.('#hud button')?.blur());
+addEventListener('nopicture', () => {
+  const t = 'The picture stopped. Close your browser and open the camp again.';
+  if (G.phase === 'camp') ui.say(t, 1e8);
+  else $('#lead').textContent = t;
 });
 load().catch(fail);

@@ -8,6 +8,29 @@ import { cleanName, cleanCamp } from '../public/js/rules.js';
 const PORT = +process.env.PORT || 8080,
   TICK = 50;
 
+/**
+ * What each visitor's address has used lately. A stranger with a script gets the same share as a house full of campers.
+ * The header that names the visitor depends on the host. Render has Cloudflare in front, and only Cloudflare can write
+ * this one; the first entry of x-forwarded-for is whatever the visitor made up. Elsewhere, set IP_HEADER.
+ */
+const WHO = process.env.IP_HEADER || (process.env.RENDER ? 'cf-connecting-ip' : 'x-forwarded-for'),
+  SHARE = 300000,
+  // Hosts count every byte that goes out. This much in a day is two hours of live guitar to a full camp.
+  DAY = 2e9,
+  visits = new Map(),
+  today = () => Math.floor(Date.now() / 864e5),
+  visit = q => {
+    const a = String(q.headers[WHO] || q.headers['x-forwarded-for'] || q.socket.remoteAddress)
+        .split(',')[0]
+        .trim()
+        .slice(0, 45),
+      // one home has a whole network of the long kind of address
+      ip = a.includes(':') && !a.startsWith('::ffff:') ? a.split(':').slice(0, 4).join(':') : a;
+    let v = visits.get(ip);
+    if (!v) visits.set(ip, (v = { open: 0, came: 0, asked: 0, bytes: SHARE, sent: 0, day: today() }));
+    return v;
+  };
+
 /** link previews need the picture's full address, so the front page is told where it lives */
 const fronts = new Map(),
   front = q => {
@@ -46,6 +69,11 @@ const server = http.createServer(async (q, a) => {
     return a.end(JSON.stringify({ ok: true, people: [...camps.values()].reduce((n, c) => n + c.P.size, 0) }));
   }
   if (u === '/who') {
+    // enough for a house full of people at the front door, not for guessing the names of private camps
+    if (++visit(q).asked > 120) {
+      a.writeHead(429, { 'retry-after': '60' });
+      return a.end();
+    }
     const c = camps.get(cleanCamp(new URL(q.url, 'http://x').searchParams.get('camp')));
     a.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     return a.end(JSON.stringify({ n: c ? c.P.size : 0 }));
@@ -60,11 +88,8 @@ const server = http.createServer(async (q, a) => {
     'content-type': TYPE[f.ext] || 'application/octet-stream',
     etag: tag,
     'content-security-policy': law(q.headers.host),
-    'cache-control': u.startsWith('/vendor/')
-      ? 'public, max-age=31536000, immutable'
-      : u.startsWith('/assets/') || f.ext === '.woff2'
-        ? 'public, max-age=86400, stale-while-revalidate=604800'
-        : 'no-cache',
+    // "no-cache" means ask first: unchanged files cost nothing, and new code never meets an old model
+    'cache-control': u.startsWith('/vendor/') ? 'public, max-age=31536000, immutable' : 'no-cache',
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'same-origin',
     'permissions-policy': 'microphone=(self), camera=(self)',
@@ -74,12 +99,18 @@ const server = http.createServer(async (q, a) => {
     a.writeHead(304, h);
     return a.end();
   }
+  const v = visit(q);
+  if (v.sent > DAY) {
+    a.writeHead(429, { 'content-type': 'text/plain', 'retry-after': '3600' });
+    return a.end("That's a lot of camping for one day. Come back tomorrow.");
+  }
   let body = f.buf;
   if (PACK.has(f.ext) && /\bbr\b/.test(q.headers['accept-encoding'] || '')) {
     body = await pack(f);
     if (body !== f.buf) h['content-encoding'] = 'br';
   }
   h['content-length'] = body.length;
+  if (q.method === 'GET') v.sent += body.length;
   a.writeHead(200, h);
   a.end(q.method === 'HEAD' ? undefined : body);
 });
@@ -92,19 +123,25 @@ const room = (name, key) => {
   for (let i = 1; ; i++) {
     const k = i > 1 ? `${name}-${i}` : name;
     let c = camps.get(k);
-    if (!c) camps.set(k, (c = new Camp(k)));
-    if (c.P.size < MAX_PEOPLE) return c;
+    if (!c) {
+      if (camps.size >= 1000)
+        for (const [j, e] of camps)
+          if (!e.P.size) {
+            camps.delete(j);
+            break;
+          }
+      camps.set(k, (c = new Camp(k)));
+    }
+    if (c.P.size < MAX_PEOPLE || c.nap()) return c;
   }
 };
-const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 4096 }),
-  perIp = new Map();
+const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 4096 });
+let oops = 0;
 server.on('upgrade', (q, sock, head) => {
   sock.on('error', () => {});
-  const ip = String(q.headers['x-forwarded-for'] || q.socket.remoteAddress)
-      .split(',')[0]
-      .trim(),
+  const v = visit(q),
     o = q.headers.origin;
-  let ok = q.url.split('?')[0] === '/ws' && (perIp.get(ip) || 0) < 40;
+  let ok = q.url.split('?')[0] === '/ws' && v.open < 40 && v.came < 90 && wss.clients.size < 300;
   try {
     if (o && new URL(o).host !== q.headers.host) ok = false;
   } catch {
@@ -114,13 +151,14 @@ server.on('upgrade', (q, sock, head) => {
     sock.write('HTTP/1.1 403 Forbidden\r\n\r\n');
     return sock.destroy();
   }
+  v.came++;
   wss.handleUpgrade(q, sock, head, ws => {
-    ws.ip = ip;
+    ws.v = v;
     wss.emit('connection', ws, q);
   });
 });
 wss.on('connection', ws => {
-  perIp.set(ws.ip, (perIp.get(ws.ip) || 0) + 1);
+  ws.v.open++;
   ws.alive = true;
   let camp = null,
     me = null;
@@ -132,29 +170,43 @@ wss.on('connection', ws => {
   });
   ws.on('error', () => {});
   ws.on('message', (b, bin) => {
+    const v = ws.v;
     ws.alive = true;
+    if (v.bytes < b.length) return;
+    v.bytes -= b.length;
     try {
-      if (me && me.ws !== ws) return;
-      if (bin) {
-        if (me) camp.binary(me, b);
+      if (me) {
+        if (me.ws !== ws) return;
+        if (v.sent > DAY) {
+          if (!me.tired) camp.send(me, { t: 'tired' });
+          me.tired = true;
+          if (bin) return;
+        }
+        const n = camp.sent;
+        if (bin) camp.binary(me, b);
+        else {
+          const m = JSON.parse(b);
+          if (m && typeof m === 'object') camp.event(me, m);
+        }
+        v.sent += camp.sent - n; // what you say goes out once for everybody who hears it
         return;
       }
+      if (bin) return ws.terminate();
       const m = JSON.parse(b);
-      if (!m || typeof m !== 'object') return;
-      if (me) camp.event(me, m);
-      else if (m.t === 'hi') {
-        const k = typeof m.k === 'string' && m.k.length > 9 && m.k.length < 65 ? m.k : '';
-        camp = room(cleanCamp(m.camp), k);
-        me = camp.join(ws, { n: cleanName(m.n), a: Math.abs(m.a | 0) % 12, opus: m.opus, k });
-      }
+      if (m?.t !== 'hi') return ws.terminate();
+      const k = typeof m.k === 'string' && m.k.length > 9 && m.k.length < 65 ? m.k : '',
+        hi = { n: cleanName(m.n), a: Math.abs(m.a | 0) % 12, opus: !!m.opus, k },
+        name = cleanCamp(m.camp); // all of it before a camp is made, or a bad hello leaves one behind each time
+      camp = room(name, k);
+      me = camp.join(ws, hi);
     } catch (e) {
-      if (!(e instanceof SyntaxError)) console.error('message', e);
+      if (!me) return ws.terminate();
+      if (!(e instanceof SyntaxError) && ++oops < 50) console.error('message', e);
     }
   });
   ws.on('close', () => {
     clearTimeout(late);
-    const n = perIp.get(ws.ip) - 1;
-    n > 0 ? perIp.set(ws.ip, n) : perIp.delete(ws.ip);
+    ws.v.open--;
     if (me?.ws === ws) camp.leave(me);
   });
 });
@@ -163,13 +215,26 @@ setInterval(() => {
   const t = performance.now(),
     dt = Math.min(0.25, (t - last) / 1000);
   last = t;
+  for (const v of visits.values()) v.bytes = Math.min(SHARE, v.bytes + 90000 * dt);
   for (const c of camps.values())
     try {
       c.tick(dt);
     } catch (e) {
-      console.error('tick', e);
+      if (++oops < 50) console.error('tick', e);
     }
 }, TICK);
+setInterval(() => {
+  oops = 0;
+  const d = today();
+  for (const [ip, v] of visits) {
+    v.came = v.asked = 0;
+    if (v.day !== d) {
+      v.day = d;
+      v.sent = 0;
+    }
+    if (!v.open && v.sent < 5e7) visits.delete(ip);
+  }
+}, 60000);
 setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.alive) {
@@ -182,6 +247,9 @@ setInterval(() => {
   const t = performance.now();
   for (const [k, c] of camps) if (!c.P.size && t - c.idleSince > 30 * 60000) camps.delete(k);
 }, 20000);
+// a host's front door keeps lines open for reuse, and mustn't find one that we just hung up
+server.keepAliveTimeout = 120000;
+server.headersTimeout = 125000;
 server.listen(PORT, () => {
   console.log(`campfire is lit on :${PORT}`);
   (async () => {

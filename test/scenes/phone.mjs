@@ -54,8 +54,8 @@ export default async X => {
   await X.shot(p, n + '-5-tap');
   await p.evaluate(() => {
     G.jam.leave();
-    G.net.send({ t: 'stop' });
   });
+  g.send({ t: 'stop' }); // the one who started it
   await X.sleep(600);
   await p.evaluate(() => G.jam.begin('free'));
   await X.sleep(700);

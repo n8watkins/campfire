@@ -1,4 +1,5 @@
 // The instruments. Real recordings of an acoustic guitar, a banjo, a harmonica and hand drums, played one note at a time.
+import { get } from './get.js';
 
 // how each chord is fingered, low string to high; null is a string you don't play
 const GUITAR = {
@@ -45,11 +46,11 @@ export class Band {
   }
   load() {
     return (this.loading ??= (async () => {
-      const tab = await (await fetch('./assets/snd/notes.json')).json(),
+      const tab = JSON.parse(await (await get('./assets/snd/notes.json')).text()),
         C = this.snd.ctx;
       await Promise.all(
         Object.keys(tab).map(async k => {
-          const raw = await (await fetch(`./assets/snd/${k}.mp3`)).arrayBuffer(),
+          const raw = await (await get(`./assets/snd/${k}.mp3`)).arrayBuffer(),
             buf = await new Promise((ok, no) => {
               const p = C.decodeAudioData(raw, ok, no);
               p?.catch?.(() => {});

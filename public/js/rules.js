@@ -45,14 +45,26 @@ export const BEAR = { gone: 0, prowl: 1, watch: 2, stalk: 3, charge: 4, raid: 5,
 /** the bear will not cross this ring while the fire is up */
 export const fireRing = level => (level < 0.3 ? 0 : 2.6 + 2.6 * Math.min(1, level));
 export const cleanName = s =>
-  String(s ?? '')
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 18) || 'Camper';
+  [
+    ...String(s ?? '')
+      // control characters, and everything that shows as nothing at all: nobody listens in without a name
+      .replace(
+        /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb<>]|[\u{e0000}-\u{e0fff}]/gu,
+        '',
+      )
+      .replace(/(\p{M}{3})\p{M}+/gu, '$1')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ]
+    .slice(0, 18)
+    .join('')
+    .trim() || 'Camper';
 export const cleanCamp = s =>
   String(s ?? '')
+    .normalize('NFC')
     .toLowerCase()
+    // other alphabets spelled out in ours, or every camp named in Cyrillic would be the public one
+    .replace(/[^\x00-\x7f]/g, c => c.charCodeAt(0).toString(36))
     .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 32) || 'main';
+    .slice(0, 32) // before the dashes go, so that cleaning a clean name changes nothing
+    .replace(/^-+|-+$/g, '') || 'main';

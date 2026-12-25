@@ -1,4 +1,5 @@
 // Thin WebGL2 layer: programs, meshes, targets, textures.
+import { get } from './get.js';
 export let gl = null;
 export const caps = { floatRT: false, halfRT: false, msaa: 0, aniso: 0, maxUBO: 0, lines: '' };
 export function initGL(canvas) {
@@ -13,9 +14,22 @@ export function initGL(canvas) {
   });
   if (!gl) return null;
   // Phones take the graphics memory back while you're in another app. There's nothing to save, so come back in fresh.
+  // One that keeps losing it within a minute isn't helped by trying for ever.
   canvas.addEventListener('webglcontextlost', () => {
-    const again = () => document.hidden || location.reload();
-    if (performance.now() > 10000) again();
+    const again = () => {
+      if (document.hidden) return;
+      const long = performance.now() > 60000;
+      let n = 2;
+      try {
+        n = long ? 0 : +sessionStorage.getItem('camp.lost') || 0;
+        sessionStorage.setItem('camp.lost', n + 1);
+      } catch {
+        /* private window */
+      }
+      if (long || n < 2) location.reload();
+      else dispatchEvent(new Event('nopicture'));
+    };
+    again();
     document.addEventListener('visibilitychange', again);
   });
   caps.floatRT = !!gl.getExtension('EXT_color_buffer_float');
@@ -243,9 +257,7 @@ function sampler(o) {
 }
 /** image file -> texture. o.srgb picks an sRGB format so sampling is linear. */
 export async function loadTex(url, o = {}) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(url + ' ' + r.status);
-  const bmp = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const bmp = await createImageBitmap(await get(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   const t = gl.createTexture();
   bindTex(15, gl.TEXTURE_2D, t);
   if (active !== 15) {

@@ -170,9 +170,9 @@ class Speaker extends AudioWorkletProcessor {
       if (have >= this.tgt || (this.end >= 0 && have > 3)) {
         this.on = true;
         this.g = 0;
-        this.low = 1e9;
-        this.lowN = 0;
       } else {
+        // the rest of the fade-out, or stopping makes a click
+        for (let i = 0; Math.abs(this.v) > 1e-4 && i < o.length; i++) o[i] = this.v *= 0.97;
         this.beat(have);
         return true;
       }
@@ -188,6 +188,8 @@ class Speaker extends AudioWorkletProcessor {
         if (!done) {
           this.miss++;
           this.tgt = Math.min(16800, this.tgt * 1.3 + 480);
+          this.low = 1e9;
+          this.lowN = 0;
         }
         break;
       }

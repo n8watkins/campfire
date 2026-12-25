@@ -71,6 +71,113 @@ again.close();
 await sleep(120);
 ok('then leaving really leaves', camp().P.size === 2 && camp().seats[2] === 0);
 
+// ---- strangers with a script
+const { WebSocket } = await import('ws'),
+  { T } = await import('../public/js/wire.js');
+const knock = (first, ip = '9.9.9.1') =>
+  new Promise(r => {
+    const w = new WebSocket(url.replace('http', 'ws') + '/ws', { headers: { 'x-forwarded-for': ip } });
+    w.on('open', () => (first ? w.send(first) : r('in')));
+    w.on('message', () => r('in'));
+    w.on('close', () => r('shut'));
+    w.on('error', () => r('refused'));
+    setTimeout(() => r('ignored'), 900);
+    setTimeout(() => w.terminate(), 1500);
+  });
+const n0 = camps.size;
+ok(
+  'a hello that makes no sense ends the call and leaves nothing behind',
+  (
+    await Promise.all(['{"t":"hi","camp":"x1","n":{"toString":1}}', 'nonsense', '{"t":"sit","i":1}'].map(s => knock(s)))
+  ).every(r => r === 'shut') && camps.size === n0,
+);
+const nobody = await come('\u3164\u00ad', {});
+ok(
+  'nobody gets in without a name',
+  [...camp().P.values()].some(p => p.id === nobody.id && p.name === 'Camper'),
+);
+nobody.close();
+await sleep(1500); // everybody's allowance fills up again
+const heard = (g, t) => g.got.json.filter(k => k === t).length;
+let k0 = heard(a, 'nosong');
+a.send({ t: 'song', s: 'nosuch', len: 6e5 });
+await sleep(60);
+ok('a song that does not exist is refused, and you are told', camp().song === null && heard(a, 'nosong') === k0 + 1);
+k0 = heard(c, 'skip');
+a.send({ t: 'skip', x: 0, z: -1e300, a: 0, p: 1 });
+a.send({ t: 'skip', x: 20.4, z: 20, a: 0, p: 1 });
+await sleep(60);
+ok('stones only fly from where you stand', heard(c, 'skip') === k0 + 1);
+const stamp = t => {
+  const b = Buffer.alloc(12);
+  b[0] = T.NOTE;
+  b[1] = 5;
+  b.writeDoubleLE(t, 4);
+  return b;
+};
+k0 = c.got.note;
+for (const t of [NaN, Infinity, 1234]) a.ws.send(stamp(t));
+await sleep(60);
+ok('a time that is not a number goes no further', c.got.note === k0 + 1);
+k0 = c.got.note;
+for (let i = 0; i < 500; i++) a.ws.send(Buffer.from([T.NOTE, 1, 0, 0, 0]));
+await sleep(200);
+ok('nobody plays five hundred notes at once', c.got.note - k0 < 80, `${c.got.note - k0} got through`);
+const talk = Buffer.alloc(90, 1);
+talk[0] = T.AUDIO;
+for (let i = 0; i < 300; i++) a.ws.send(talk);
+a.send({ t: 'sit', i: 4 });
+await sleep(150);
+ok('sitting down still works behind a burst of voice', camp().seats[4] === a.id);
+
+// ---- somebody whose connection can't keep up
+await sleep(2500);
+c.send({ t: 'ping', c: 1, b: 3000 });
+await sleep(60);
+let v0 = c.got.audio;
+for (let i = 0; i < 10; i++) a.ws.send(talk);
+await sleep(80);
+const quiet = c.got.audio - v0;
+c.send({ t: 'ping', c: 1, b: 120 });
+await sleep(60);
+v0 = c.got.audio;
+for (let i = 0; i < 10; i++) a.ws.send(talk);
+await sleep(80);
+ok('voices wait while your phone is far behind', quiet === 0 && c.got.audio - v0 === 10);
+const deaf = await come('Deaf', {});
+deaf.ws.pause();
+for (let i = 0; i < 1200 && camp().P.has(deaf.id); i++) {
+  camp().cast({ t: 'x', s: 'y'.repeat(9000) });
+  if (i % 50 === 0) await sleep(5);
+}
+await sleep(80);
+ok('somebody who stops listening is let go', !camp().P.has(deaf.id) && camp().P.has(c.id));
+deaf.ws.terminate();
+
+// ---- one address can't have it all
+const asks = await Promise.all(
+  Array.from({ length: 140 }, () => fetch(url + '/who?camp=t', { headers: { 'x-forwarded-for': '9.9.9.2' } })),
+);
+ok(
+  'guessing camp names is slow work',
+  asks.filter(r => r.status === 429).length === 20 &&
+    (await fetch(url + '/who?camp=t', { headers: { 'x-forwarded-for': '9.9.9.3' } })).ok,
+);
+const doors = [];
+for (let i = 0; i < 12; i++)
+  doors.push(...(await Promise.all(Array.from({ length: 10 }, () => knock('x', '9.9.9.4')))));
+ok('nor can one address keep walking in and out', doors.filter(r => r === 'refused').length === 30);
+const loud = await Promise.all(Array.from({ length: 6 }, (_, i) => come('L' + i, { camp: 'loud', ip: '9.9.9.5' }))),
+  ear = await come('Ear', { camp: 'loud' }),
+  big = Buffer.alloc(2000, 1);
+big[0] = T.AUDIO;
+let got = 0;
+ear.onaudio = v => (got += v.byteLength);
+for (let i = 0; i < 40; i++) for (const g of loud) g.ws.send(big);
+await sleep(400);
+ok('or flood a camp with sound', got > 2e5 && got < 3.7e5, `${got >> 10} of 469 KB got through`);
+for (const g of [...loud, ear]) g.close();
+
 // ---- files
 const get = (u, h = {}) => fetch(url + u, { headers: h });
 const notice = await get('/vendor/mediapipe-1.5.0/NOTICE');
@@ -99,6 +206,16 @@ ok(
   crowd.every(g => g.people.size >= 23),
   `${(((used.user + used.system) / 1000 / (performance.now() - t)) * 100).toFixed(0)}% of a core, server and players together`,
 );
+const asleep = camps.get('big').P.get(crowd[7].id);
+clearInterval(crowd[7].timer);
+await sleep(100);
+asleep.seen -= 11 * 60000;
+const next = await come('Next', { camp: 'big' });
+ok(
+  'a full camp gives a place back when somebody has been gone for ten minutes',
+  next.hello.camp === 'big' && !camps.get('big').P.has(asleep.id),
+);
+next.close();
 for (const g of [...crowd, over, a, c]) g.close();
 console.log(bad ? `${bad} failed` : 'all good');
 server.close();

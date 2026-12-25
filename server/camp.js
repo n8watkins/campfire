@@ -14,6 +14,7 @@ import {
 } from '../public/js/rules.js';
 import { T, SLEN, BEAR_ID, putState, getState, AUDIO_HEAD } from '../public/js/wire.js';
 import { clamp } from '../public/js/math.js';
+import { layout } from '../public/js/songs.js';
 import { Bear } from './bear.js';
 
 export const now = () => performance.now();
@@ -22,7 +23,7 @@ export class Camp {
   constructor(name) {
     this.name = name;
     this.P = new Map();
-    this.nid = 1;
+    this.nid = 1 + ((Math.random() * 50000) | 0); // not from 1 again after a restart, or whoever you muted would be somebody else
     this.pile = PILE_START;
     this.treats = true;
     this.treatT = 0;
@@ -31,6 +32,7 @@ export class Camp {
     this.seats = SEATS.map(() => 0);
     this.bear = new Bear(this);
     this.idleSince = now();
+    this.sent = 0; // bytes, ever
     this.light(3);
   }
   light(n) {
@@ -46,15 +48,25 @@ export class Camp {
     this.mood = clamp(this.mood + x);
   }
   send(p, m) {
-    if (p.ws.readyState === 1) p.ws.send(typeof m === 'string' ? m : JSON.stringify(m));
+    // somebody who stopped listening. Their page comes back by itself; the pile of unread messages would be the end of us
+    if (p.ws.bufferedAmount > 1e6) p.ws.terminate();
+    else if (p.ws.readyState === 1) {
+      const s = typeof m === 'string' ? m : JSON.stringify(m);
+      this.sent += s.length;
+      p.ws.send(s);
+    }
   }
   cast(m, but) {
     const s = JSON.stringify(m);
     for (const p of this.P.values()) if (p !== but) this.send(p, s);
   }
   raw(b, but, limit = 196608) {
+    this.n = (this.n || 0) + 1;
     for (const p of this.P.values())
-      if (p !== but && p.ws.readyState === 1 && p.ws.bufferedAmount < limit) p.ws.send(b);
+      if (p !== but && p.ws.readyState === 1 && p.ws.bufferedAmount < limit && (!p.slow || this.n % 4 === 0)) {
+        this.sent += b.length;
+        p.ws.send(b);
+      }
   }
   card(p) {
     return {
@@ -67,6 +79,14 @@ export class Camp {
   }
   fire() {
     return { t: 'fire', logs: this.logs, pile: this.pile };
+  }
+  /** the camp is full: whoever's page has been asleep for ten minutes gives up their place */
+  nap() {
+    const p = [...this.P.values()].find(p => now() - p.seen > 600000);
+    if (!p) return false;
+    this.leave(p);
+    p.ws.terminate();
+    return true;
   }
   codec() {
     let opus = true;
@@ -116,8 +136,11 @@ export class Camp {
       this.song = null;
       this.bear = new Bear(this);
     }
-    let id = this.nid++;
-    if (this.nid >= 60000) this.nid = 1;
+    let id;
+    do {
+      id = this.nid++;
+      if (this.nid >= 60000) this.nid = 1;
+    } while (this.P.has(id));
     const n = this.P.size,
       [x, z] = collide(SPAWN.x + ((n % 5) - 2) * 0.8, SPAWN.z + (n % 3) * 0.7, 0.3);
     const p = {
@@ -139,8 +162,14 @@ export class Camp {
       out: false,
       log: false,
       chops: 0,
+      seen: now(),
+      slow: false,
+      // what they may send: things in all, bytes, actions, notes, faces. All of it fills up again in tick()
       budget: 260,
       bytes: 90000,
+      acts: 50,
+      notes: 60,
+      faces: 40,
     };
     this.P.set(id, p);
     this.opus = this.opus ?? true;
@@ -161,7 +190,7 @@ export class Camp {
   putBack(p) {
     p.log = false;
     this.pile = Math.min(PILE_MAX, this.pile + 1);
-    this.cast(this.fire());
+    this.stir = true;
   }
   unseat(p) {
     if (p.seat >= 0 && this.seats[p.seat] === p.id) this.seats[p.seat] = 0;
@@ -170,8 +199,12 @@ export class Camp {
 
   binary(p, b) {
     const k = b[0];
-    if ((p.bytes -= b.length) < 0 || (p.budget -= 1) < 0) return;
+    // what gets refused costs nothing, or a stalled phone would pay for its backlog with the next words you say
+    if (p.bytes < b.length || p.budget < 1) return;
+    p.bytes -= b.length;
+    p.budget--;
     if (k === T.STATE && b.length === 1 + SLEN) {
+      p.seen = now();
       if (p.out) return;
       const s = getState(new DataView(b.buffer, b.byteOffset, b.length), 1);
       if (Math.hypot(s.x, s.z) > 62 || s.hold >= HOLD.length) return;
@@ -185,9 +218,11 @@ export class Camp {
       p.look = s.yaw + s.look;
       p.pitch = s.pitch;
       p.last = s;
+      if (!p.dirty) this.sent += (SLEN + 2) * (this.P.size - 1); // goes out with the next tick
       p.dirty = true;
     } else if (k === T.AUDIO && b.length > AUDIO_HEAD && b.length < 2200) {
       const lv = b[4] / 255;
+      p.seen = now();
       if (lv > 0.12) {
         p.quiet = 0;
         this.fun(lv * 0.0006);
@@ -198,10 +233,25 @@ export class Camp {
       o.writeUInt16LE(p.id, 1);
       b.copy(o, 3, 1);
       for (const q of this.P.values())
-        if (q !== p && q.ws.readyState === 1 && q.ws.bufferedAmount < 40000 && Math.hypot(q.x - p.x, q.z - p.z) < 60)
+        if (
+          q !== p &&
+          !q.slow &&
+          q.ws.readyState === 1 &&
+          q.ws.bufferedAmount < 40000 &&
+          Math.hypot(q.x - p.x, q.z - p.z) < 60
+        ) {
+          this.sent += o.length;
           q.ws.send(o);
+        }
     } else if ((k === T.NOTE || k === T.FACE) && b.length < 160) {
-      if (k === T.NOTE) {
+      if (k === T.FACE) {
+        if (p.faces < 1) return;
+        p.faces--;
+      } else {
+        if (p.notes < 1) return;
+        p.notes--;
+        // the ones about timing carry a number that every page works with
+        if (b[1] === 5 && (b.length !== 12 || !Number.isFinite(b.readDoubleLE(4)))) return;
         p.quiet = 0;
         this.fun(0.0035);
         this.bear.spook(0.12, p.x, p.z);
@@ -214,11 +264,15 @@ export class Camp {
     }
   }
   event(p, m) {
-    if ((p.budget -= 4) < 0 || (p.out && m.t !== 'ping')) return;
+    // counted apart from sound and movement, so sitting down doesn't get lost behind a burst of voice
+    if (p.acts < 1 || (p.out && m.t !== 'ping')) return;
+    p.acts--;
     const id = p.id;
     switch (m.t) {
       case 'ping':
-        this.send(p, { t: 'pong', c: m.c, s: now() });
+        // b: how old the latest answer they've had is. A phone that is far behind gets no sound until it has caught up
+        p.slow = m.b > 1700;
+        this.send(p, { t: 'pong', c: +m.c || 0, s: now() });
         break;
       case 'sit': {
         const i = m.i | 0;
@@ -249,7 +303,7 @@ export class Camp {
         if (this.pile > 0 && near(p, PILE, 4.5)) {
           p.log = true;
           this.pile--;
-          this.cast(this.fire());
+          this.stir = true;
         } else this.send(p, { t: 'nolog' });
         break;
       case 'back':
@@ -273,7 +327,7 @@ export class Camp {
         });
         this.fun(0.07);
         this.bear.spook(0.3, p.x, p.z);
-        this.cast({ ...this.fire(), by: id });
+        this.stir = true;
         break;
       }
       case 'swing':
@@ -284,7 +338,7 @@ export class Camp {
         if (near(p, STUMP, 3)) {
           if (++p.chops % 3 === 0) {
             this.pile = Math.min(PILE_MAX, this.pile + 2);
-            this.cast(this.fire());
+            this.stir = true;
             this.fun(0.03);
           }
         }
@@ -298,9 +352,9 @@ export class Camp {
           this.cast({ t: 'skip', id, x: m.x, z: m.z, a: m.a % 7, p: clamp(m.p) }, p);
         break;
       case 'song':
-        if (typeof m.s === 'string' && m.s.length < 24 && (!this.song || now() > this.song.t0 + this.song.len)) {
-          const len = clamp(+m.len || 120000, 5000, 600000);
-          this.song = { s: m.s, t0: Math.round(now() + 4200), len, by: id };
+        if (!layout(m.s) || (this.song && now() < this.song.t0 + this.song.len)) this.send(p, { t: 'nosong' });
+        else {
+          this.song = { s: m.s, t0: Math.round(now() + 4200), len: layout(m.s).len, by: id };
           this.fun(0.08);
           this.cast({ t: 'song', song: this.song, by: id });
         }
@@ -350,6 +404,9 @@ export class Camp {
     for (const p of this.P.values()) {
       p.budget = Math.min(260, p.budget + 160 * dt);
       p.bytes = Math.min(90000, p.bytes + 30000 * dt);
+      p.acts = Math.min(50, p.acts + 10 * dt);
+      p.notes = Math.min(60, p.notes + 40 * dt);
+      p.faces = Math.min(40, p.faces + 32 * dt);
       p.quiet += dt;
       if (this.bear.here && HOLD[p.hold] === 'torch' && !p.out) this.shine(p, dt);
     }
@@ -357,7 +414,14 @@ export class Camp {
     const t = now(),
       n = this.logs.length;
     this.logs = this.logs.filter(g => burnt(g, t) < 1);
-    if (this.logs.length !== n) this.cast(this.fire());
+    if (this.logs.length !== n) this.stir = true;
+    // news of the fire and the woodpile, at most five times a second
+    this.stirT = (this.stirT || 0) - dt;
+    if (this.stir && this.stirT <= 0) {
+      this.stir = false;
+      this.stirT = 0.2;
+      this.cast(this.fire());
+    }
     if (!this.treats && (this.treatT -= dt) < 0) {
       this.treats = true;
       this.cast({ t: 'treats', on: true });

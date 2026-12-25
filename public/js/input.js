@@ -26,6 +26,7 @@ export class Input {
       // A Mac never says that you let go of a key while Cmd was down, and then you'd walk for ever. So let go of everything.
       if (e.ctrlKey || e.metaKey || e.altKey) this.drop();
       if (!this.enabled || e.target.closest?.('input,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^(Enter|Space)$/.test(c) && e.target.closest?.('button,a')) return; // that presses the button, nothing else
       if (/^(Arrow|Space)/.test(c)) e.preventDefault();
       if (!e.repeat) {
         this.rep = { c: '', t: 0, gap: 0 };

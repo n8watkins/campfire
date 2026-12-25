@@ -120,7 +120,7 @@ export class Mouth {
   band(a, b) {
     let s = 0,
       i = Math.max(1, Math.round(a / this.hz)),
-      e = Math.round(b / this.hz);
+      e = Math.min(this.f.length, Math.round(b / this.hz)); // a Bluetooth headset may not go that high
     const n = e - i;
     for (; i < e; i++) s += 10 ** (this.f[i] / 10);
     return s / Math.max(1, n);
@@ -190,9 +190,10 @@ export class Voice {
   get playing() {
     return !!this.music;
   }
-  /** music: true hears everything as is, for singing and real instruments */
+  /** music: true hears everything as is, for singing and real instruments. Says false if you changed your mind before it was ready */
   async start(music = false) {
-    const C = this.snd.ctx;
+    const C = this.snd.ctx,
+      my = (this.turn = (this.turn || 0) + 1);
     if (!this.snd.ready) throw new Error('nosound');
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('nomic');
     try {
@@ -200,54 +201,86 @@ export class Voice {
     } catch {
       /* older phones */
     }
-    const st = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: !music, noiseSuppression: !music, autoGainControl: !music, channelCount: 1 },
-    });
+    let st;
+    try {
+      st = await navigator.mediaDevices.getUserMedia({
+        // without headphones the game's own sound has to be taken out again, or everyone hears themselves come back
+        audio: {
+          echoCancellation: !music || !this.phones,
+          noiseSuppression: !music,
+          autoGainControl: !music,
+          channelCount: 1,
+        },
+      });
+    } catch (e) {
+      if (!this.live) this.quiet();
+      throw e;
+    }
+    if (my !== this.turn) {
+      for (const t of st.getTracks()) t.stop();
+      return false;
+    }
     this.stop(true);
     this.st = st;
     this.music = music;
-    this.src = C.createMediaStreamSource(st);
-    this.node = new AudioWorkletNode(C, 'mic', { numberOfOutputs: 1, outputChannelCount: [1] });
-    this.own = new Mouth(C);
-    this.src.connect(this.node);
-    this.src.connect(this.own.a);
-    const z = C.createGain();
-    z.gain.value = 0;
-    this.node.connect(z).connect(C.destination);
-    this.node.port.onmessage = e => this.frame(e.data);
-    this.live = true;
-    this.pre = [];
-    this.gate = 0;
-    for (const t of st.getTracks())
-      t.onended = () => {
-        this.stop();
-        this.on('ended');
-      };
-    await this.encoder();
+    try {
+      this.src = C.createMediaStreamSource(st);
+      this.node = new AudioWorkletNode(C, 'mic', { numberOfOutputs: 1, outputChannelCount: [1] });
+      this.own = new Mouth(C);
+      this.src.connect(this.node);
+      this.src.connect(this.own.a);
+      const z = C.createGain();
+      z.gain.value = 0;
+      this.node.connect(z).connect(C.destination);
+      this.node.port.onmessage = e => this.frame(e.data);
+      this.live = true;
+      this.pre = [];
+      this.gate = 0;
+      for (const t of st.getTracks())
+        t.onended = () => {
+          this.stop();
+          this.on('ended');
+        };
+      await this.encoder();
+    } catch (e) {
+      this.stop();
+      throw e;
+    }
     C.resume();
+    return my === this.turn;
+  }
+  /** back to being an ordinary page that makes sound */
+  quiet() {
+    try {
+      if ('audioSession' in navigator) navigator.audioSession.type = 'playback';
+    } catch {
+      /* fine */
+    }
   }
   stop(swap) {
+    if (!swap) this.turn = (this.turn || 0) + 1;
+    // say that this is the end, or friends take the silence for a bad connection
+    if (this.live && (this.gate || this.music)) {
+      this.seq = (this.seq + 1) & 65535;
+      this.ship(this.seq, CODEC.adpcm | 64, 0, this.adp.enc(new Float32Array(960)));
+    }
     this.live = false;
-    this.level = 0;
+    this.level = this.gate = 0;
+    if (!swap) {
+      this.music = false;
+      this.quiet();
+    }
     if (!this.st) return;
     for (const t of this.st.getTracks()) {
       t.onended = null;
       t.stop();
     }
-    this.src.disconnect();
-    this.node.port.postMessage(0);
-    this.node.disconnect();
-    this.st = this.own = null;
+    this.src?.disconnect();
+    this.node?.port.postMessage(0);
+    this.node?.disconnect();
+    this.st = this.own = this.src = this.node = null;
     if (this.enc?.state === 'configured') this.enc.close();
     this.enc = null;
-    if (!swap) {
-      this.music = false;
-      try {
-        if ('audioSession' in navigator) navigator.audioSession.type = 'playback';
-      } catch {
-        /* fine */
-      }
-    }
   }
   async encoder() {
     if (!this.opus) return;
@@ -387,6 +420,7 @@ export class Voice {
       },
       error: () => {
         s.dec = null;
+        s.bad = (s.bad || 0) + 1;
       },
     });
     s.dec.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
@@ -400,21 +434,26 @@ export class Voice {
     s.last = performance.now();
     s.music = !!(codec & CODEC.MUSIC);
     if (k === CODEC.opus) {
-      if (!this.opus) return;
+      if (!this.opus || s.bad > 20) return;
       if (!s.dec || s.dec.state !== 'configured') this.decoder(s);
       s.meta.push([seq, end]);
       s.dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: seq * 20000, duration: 20000, data: body }));
     } else if (body.length === 244) {
-      const f = s.adp.dec(body);
-      s.node.port.postMessage({ pcm: f, end, music: s.music, tag: s.music && seq % 25 === 0 ? seq : undefined }, [
-        f.buffer,
-      ]);
+      const f = s.adp.dec(body),
+        put = () =>
+          s.node.port.postMessage({ pcm: f, end, music: s.music, tag: s.music && seq % 25 === 0 ? seq : undefined }, [
+            f.buffer,
+          ]);
+      // the last piece must not overtake the ones still being unpacked
+      if (s.meta?.length && s.dec?.state === 'configured') s.dec.flush().then(put, put);
+      else put();
     }
   }
   /** a musician says which moment of the song a piece of sound belongs to; we know when it was heard here; the difference is how late they run */
   stamp(id, seq, tm) {
     const s = this.sp.get(id);
-    if (!s) return;
+    // anybody can send anything, and one time that isn't a number would stop the picture for the whole camp
+    if (!s || !(Math.abs(this.net.now() - tm) < 3000)) return;
     s.stamps ??= new Map();
     s.stamps.set(seq, tm);
     if (s.stamps.size > 40) s.stamps.delete(s.stamps.keys().next().value);
