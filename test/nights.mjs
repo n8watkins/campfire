@@ -6,7 +6,7 @@ globalThis.setTimeout = (f, ms = 0) => later.push([T + ms, f]);
 const { Camp } = await import('../server/camp.js'),
   wire = await import('../public/js/wire.js'),
   { BEAR, fireRing } = await import('../public/js/rules.js'),
-  { SEATS, PILE, STUMP, COOLER, collide, inLake, onDock } = await import('../public/js/world.js');
+  { SEATS, PILE, STUMP, DOCK, collide, inLake, onDock } = await import('../public/js/world.js');
 let bad = 0;
 const ok = (n, v, note = '') => {
     if (!v) bad++;
@@ -174,6 +174,21 @@ while (tried < 150) {
   jump = Math.max(jump, step);
 }
 ok('and to somebody who just stands there', got > tried * 0.95, `${got} of ${tried}`);
+p.out = false;
+at(c, p, DOCK.x, DOCK.z1 + 0.1);
+let wet = 0;
+for (let i = 0; i < 12; i++) {
+  start();
+  b.victim = p.id;
+  b.set(BEAR.charge);
+  for (let t = 0; t < 11 && b.st === BEAR.charge; t += 0.05) {
+    T += 50;
+    c.mood = b.fear = 0;
+    b.tick(0.05);
+    wet += b.z < DOCK.z0 - 0.3;
+  }
+}
+ok('it stops where the planks begin, so the end of the dock is safe', !p.out && !wet);
 ok('walking, not jumping', jump < 0.35, `${jump.toFixed(2)} m in a twentieth of a second at most`);
 console.log(bad ? `${bad} went wrong` : 'all good');
 process.exit(bad ? 1 : 0);

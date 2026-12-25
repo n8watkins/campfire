@@ -12,10 +12,10 @@ There's nothing to install and no account to make. Open the link on a phone or a
 
 - **Talk.** Your voice comes from where you're standing, and your character's mouth moves with it.
 - **Show your face, if you want to.** Turn your camera on and your character copies your face and head. The video never leaves your device; only the movement is sent.
-- **Look after the fire.** Fetch logs, chop more, put them on. Each one burns for a few minutes.
+- **Look after the fire.** Fetch logs, chop more, put them on. A log every five minutes keeps it going well; leave it alone and it's out in about ten.
 - **Toast marshmallows, make cocoa, skip stones, wave, dance, or just sit.**
 - **Play music together.** New to it? Notes fall to the beat and every one you hit is in key, on guitar, banjo, hand drum or harmonica. Already a musician? Play and sing for real through your microphone.
-- **Watch for the bear.** It comes when the fire or the fun dies down. Shouting, music, a fresh log and a torch in its eyes all send it away. If it gets you, you wake up by a tent and carry on.
+- **Watch for the bear.** It wanders through now and then, and more often when the fire or the fun dies down. Stay by a good fire and it leaves you alone. Shouting, music, a fresh log and a torch in its eyes all send it away. If it gets you, you wake up by a tent and carry on.
 
 Add `?camp=anything-you-like` to the address for a camp of your own.
 
@@ -78,7 +78,7 @@ There's no game engine. The drawing, the walking, the sound and the network code
 npm test
 ```
 
-That checks the songs, and the server's rules over real connections. The rest drive real browsers, so they need [Playwright](https://playwright.dev) with Chromium, and `ffmpeg`:
+That checks the songs, plays through whole nights in a couple of seconds to see how long the fire lasts and when the bear comes, and tries the server's rules over real connections. The rest drive real browsers, so they need [Playwright](https://playwright.dev) with Chromium, and `ffmpeg`:
 
 ```bash
 node test/play.mjs out test/scenes/drop.mjs

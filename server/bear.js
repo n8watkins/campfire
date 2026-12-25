@@ -85,7 +85,7 @@ export class Bear {
     this.yaw = Math.PI;
     this.sp = 0;
     this.t = 0;
-    this.next = rnd(520, 760); // twelve minutes when everyone is having fun, four when nobody is
+    this.next = rnd(520, 760); // about ten minutes when everyone is having fun, three when nobody is
     this.fear = 0;
     this.victim = 0;
     this.stay = 0;
@@ -122,7 +122,7 @@ export class Bear {
   }
   go(tx, tz, v, dt, ring) {
     const d = Math.hypot(tx - this.x, tz - this.z);
-    if (onDock(tx, tz, 0.4)) [tx, tz] = [DOCK.x, DOCK.z1 + 1.6]; // it won't walk on planks, so it waits where they start
+    if (onDock(tx, tz, 0.4)) [tx, tz] = [DOCK.x, DOCK.z0 + 1.4]; // it won't walk on planks, so it waits where they start
     if ((this.wayT -= dt) < 0 || !this.via) {
       this.wayT = 0.4;
       this.via = way(this.x, this.z, tx, tz, ring > 0 ? ring + 0.3 : 0) || [this.x, this.z];
