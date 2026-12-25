@@ -213,7 +213,10 @@ void main(){ vec3 c=texture(uC,vUV).rgb; vec3 ns=texture(uNS,vUV).rgb; vec3 G=no
   float isSkin=skin*smoothstep(.015,.10,lum)*smoothstep(1.02,1.18,c.r/max(c.g,.004)); s.sss=vec3(.42,.16,.09)*isSkin; s.ro=clamp(mix(.86,.30,sqrt(sp)*1.15),.28,.92); s.f0=mix(.022+sp*.10,.03,isSkin); if(isSkin>.5) s.ro=clamp(s.ro,.36,.62); s.cloth=(1.-skin)*.55;
   if(vEye>.5){ s.ro=.055; s.f0=.03; s.N=normalize(mix(N,G,.85)); s.sss=vec3(.2,.08,.06); }
   if(uPart>.5&&vSk<.5) s.alb*=uTint.rgb;
-  float dn=sat(dot(G,vec3(0.,-1.,0.))); s.ao=(1.-.35*dn*smoothstep(1.6,.2,vP.y-uTint.w))*mix(.22,1.,smoothstep(.05,.85,vAO)); if(vEye<.5) s.alb*=mix(uPart<.5?.02:.45,1.,smoothstep(.02,.34,vAO)); else s.ao=max(s.ao,.7);
+  // teeth and tongue: dark behind closed lips, and lit when the mouth opens. They were painted for daylight, too dark for a
+  // fire, and the shadow map is too coarse to know that light gets in between the lips: they ask for theirs just outside
+  float gap=uPart<.5?uPart/.45*step(fract(vUV.x),.205)*step(.62,fract(vUV.y)):0.; if(gap>0.){ s.ro=mix(s.ro,.3,gap); s.alb=mix(s.alb,pow(s.alb,vec3(.5,.6,.62)),gap); s.sss=mix(s.sss,vec3(.8,.42,.3),gap); s.p+=normalize(uFire.xyz-vP)*.07; }
+  float dn=sat(dot(G,vec3(0.,-1.,0.))); s.ao=(1.-.35*dn*smoothstep(1.6,.2,vP.y-uTint.w))*mix(.22,1.,smoothstep(.05,.85,vAO)); if(vEye<.5) s.alb*=mix(uPart<.5?.02+gap*.95*smoothstep(-.03,.05,vAO):.45,1.,smoothstep(.02,.34,vAO)); else s.ao=max(s.ao,.7);
   s.ao*=1.7; oC=vec4(fogged(shade(s),vP),1.); }
 #endif`;
 export const DEPTH_FS = `void main(){}`;

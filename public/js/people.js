@@ -206,8 +206,13 @@ export class Body {
     this.mor = {};
     let lo = 1e9,
       hi = 0;
-    const dv = new DataView(ab);
+    const dv = new DataView(ab),
+      uv = new Uint16Array(vb.buffer),
+      at = (i, c) => (((H.uvlo[c] + (uv[i * 14 + 8 + c] / 65535) * H.uvext[c]) % 1) + 1) % 1,
+      // teeth, tongue and throat share a corner of the face's picture. The shader looks for them there too
+      inside = i => at(i, 0) < 0.205 && at(i, 1) > 0.62;
     for (const m of H.morphs) {
+      let open = 0; // how far this one lowers the bottom teeth
       const ix = new Uint16Array(m.c),
         p = new Float32Array(m.c * 3),
         n = new Float32Array(m.c * 3),
@@ -221,9 +226,10 @@ export class Body {
           p[i * 3 + c] = dv.getInt16(a + 2 + c * 2, true) * k;
           n[i * 3 + c] = dv.getInt8(a + 8 + c) / 63;
         }
+        if (inside(ix[i])) open = Math.max(open, -p[i * 3 + 1]);
       }
       mo += m.c * 12;
-      this.mor[m.n] = { ix, p, n };
+      this.mor[m.n] = { ix, p, n, open };
     }
     this.mlo = lo;
     this.mhi = hi + 1;
@@ -1256,6 +1262,7 @@ export class Person {
     for (let i = 0; i < 14; i++) set(VIS[i], this.vis[i], 26);
     this.mNear = near;
     const names = near ? Object.keys(W) : [];
+    this.gap = clamp(names.reduce((a, n) => a + W[n] * (this.b.mor[n]?.open || 0), 0) / 0.012);
     if (!names.length && this.mClean) return;
     const A = this.mAcc,
       b = this.b,
@@ -1370,7 +1377,10 @@ export class Person {
   draw(E, lit) {
     const p = lit(E.P.skin);
     this.bind(p);
-    p.f('uPart', 0).tex('uC', this.b.hc.t).tex('uNS', this.b.hn.t);
+    // under a half is the head, and how much of that says how far the mouth is open
+    p.f('uPart', (this.gap || 0) * 0.45)
+      .tex('uC', this.b.hc.t)
+      .tex('uNS', this.b.hn.t);
     if (!this.noHead) this.tri(this.b.subs.head);
     p.f('uPart', 1).tex('uC', this.b.bc.t).tex('uNS', this.b.bn.t);
     this.tri(this.b.subs.body);
