@@ -59,11 +59,15 @@ export default async X => {
     await X.enter(p);
     await X.light(p);
     await sharp();
-    await X.put(p, 0.4, 2.3, Math.PI, Math.PI + 0.5, -0.2, 2.5);
+    const P = await p.evaluate(async () => (await import('/js/world.js')).PILE);
+    await X.put(p, P.x + 0.9, P.z, 0);
+    await X.sleep(500);
     await p.evaluate(() => {
       G.net.send({ t: 'take' });
       G.hold('log');
     });
+    await X.sleep(200);
+    await X.put(p, 0.4, 2.3, Math.PI, Math.PI + 0.5, -0.2, 2.5);
     await X.game(p, 0.9);
     console.log('at the fire', await X.acts(p));
     await p.keyboard.press('KeyE');

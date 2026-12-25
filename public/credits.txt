@@ -1,59 +1,91 @@
 Camp Nightlong: credits and licences
 
 The game itself (the drawing, the campsite, the bear, the fire, the sound of the
-woods, the walking, talking and playing) was written for this project. These
-parts were made by other people. Thank you.
+woods, the walking, talking and playing) was written for this project, apart from
+the parts listed here, which were made by other people. Thank you. None of them
+endorse this game.
 
 
 The campers and the way they move
-  Microsoft Rocketbox avatar library
-  Copyright (c) 2020 Microsoft. MIT licence, in full below.
+  public/assets/people
+  Microsoft Rocketbox avatar library. Copyright (c) 2020 Microsoft.
   https://github.com/microsoft/Microsoft-Rocketbox
-  Changed: twelve of the avatars and a selection of the motion capture,
-  converted to a smaller format, with textures resized and re-saved.
+  MIT licence, in full below.
+  Changed: twelve of the avatars and 80 of the animations, converted to a smaller
+  format, with shading added and textures resized and re-saved.
 
 Guitar
-  Recordings from tonejs-instruments by Nicholaus P. Brosowsky.
-  Creative Commons Attribution 3.0: https://creativecommons.org/licenses/by/3.0/
-  https://github.com/nbrosowsky/tonejs-instruments
-  Changed: trimmed, evened out in loudness and packed into one MP3.
+  public/assets/snd/guitar.mp3
+  Adapted from the "guitar-acoustic" samples in tonejs-instruments, Copyright (c)
+  2018 Nicholaus P. Brosowsky, https://github.com/nbrosowsky/tonejs-instruments,
+  licensed under Creative Commons Attribution 3.0,
+  https://creativecommons.org/licenses/by/3.0/
+  The original recordings are from the University of Iowa Electronic Music
+  Studios, http://theremin.music.uiowa.edu/
+  Changed: twelve notes were picked, trimmed, faded, set to the same loudness and
+  joined into one MP3.
 
 Banjo
-  FluidR3 GM soundfont by Frank Wen, taken from midi-js-soundfonts by
-  Benjamin Gleitzman.
-  Creative Commons Attribution 3.0: https://creativecommons.org/licenses/by/3.0/
-  https://github.com/gleitz/midi-js-soundfonts
-  Changed: trimmed, evened out in loudness and packed into one MP3.
+  public/assets/snd/banjo.mp3
+  Adapted from the banjo in Fluid (R3) SoundFont (FluidR3_GM) by Frank Wen, taken
+  as single notes from MIDI.js Soundfonts by Benjamin Gleitzman,
+  https://github.com/gleitz/midi-js-soundfonts, licensed under Creative Commons
+  Attribution 3.0 United States, https://creativecommons.org/licenses/by/3.0/us/
+  Changed: ten notes were picked, mixed to mono, trimmed, faded, set to the same
+  loudness and joined into one MP3.
+  Frank Wen released Fluid under the MIT licence, in full below.
 
 Harmonica and hand drums
-  Versilian Community Sample Library by Versilian Studios.
-  Creative Commons Zero 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+  public/assets/snd/harmonica.mp3, public/assets/snd/drum.mp3
+  Adapted from the Versilian Community Sample Library by Versilian Studios LLC,
   https://github.com/sgossner/VCSL
+  CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
 
 Face tracking, used only if you switch your camera on
-  MediaPipe Tasks Vision 1.5.0 by Google. Apache License 2.0.
-  https://github.com/google-ai-edge/mediapipe
-  Unchanged. The licence and notices are next to the files, in
-  vendor/mediapipe-1.5.0/LICENSE and vendor/mediapipe-1.5.0/NOTICE.
+  public/vendor/mediapipe-1.5.0
+  MediaPipe Tasks Vision 1.5.0. Copyright 2023 The MediaPipe Authors.
+  Apache License 2.0. vision_bundle.mjs, vision_wasm_module_internal.js,
+  vision_wasm_module_internal.wasm, LICENSE and NOTICE are unchanged from the npm
+  package @mediapipe/tasks-vision 1.5.0.
+  Source: https://github.com/google-ai-edge/mediapipe
+  face_landmarker.task is Google's Face Landmarker model (BlazeFace Short Range,
+  Face Mesh V2, Blendshape V2). Apache License 2.0. Unchanged from
+  https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+  The LICENSE in that folder covers the model too. NOTICE lists the other software
+  built into the library. One part, Eigen, is under the Mozilla Public License
+  2.0; its source is at https://eigen.googlesource.com/mirror/
+  Google's library normally sends usage reports to Google. This game blocks them.
 
 Lettering
-  National Park typeface.
-  Copyright 2025 The National Park Project Authors.
+  public/fonts/national-park.woff2
+  National Park. Copyright 2025 The National Park Project Authors (the font file
+  itself says 2024). https://github.com/benhoepner/National-Park
   SIL Open Font License 1.1, in full below.
-  https://github.com/benhoepner/National-Park
+  The file here is the smaller Latin web version published by Fontsource,
+  unchanged.
 
-Server connections
-  ws, MIT licence. https://github.com/websockets/ws
+Two small pieces of the drawing code
+  Random numbers: "Hash without Sine" by David Hoskins. Copyright (c)2014 David
+  Hoskins. MIT licence, in full below. https://www.shadertoy.com/view/4djSRW
+  Final colours: a film-style curve by Stephen Hill, from the Baking Lab by MJP
+  and David Neubelt. Copyright (c) 2016 MJP. MIT licence, in full below.
+  https://github.com/TheRealMJP/BakingLab
+
+Server
+  ws, MIT licence, installed from npm and not copied here.
+  https://github.com/websockets/ws
 
 The songs are traditional, and old enough to belong to everybody.
 
 ------------------------------------------------------------------------------
 
-Microsoft Rocketbox
+Microsoft Rocketbox, Hash without Sine and the Baking Lab
 
 MIT License
 
 Copyright (c) 2020 Microsoft
+Copyright (c)2014 David Hoskins.
+Copyright (c) 2016 MJP
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -72,6 +104,34 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------------
+
+Fluid (R3) SoundFont and MIDI.js Soundfonts (the banjo)
+
+Copyright (c) 2000-2002, 2008 Frank Wen <getfrank@gmail.com>
+Copyright (C) 2012 Benjamin Gleitzman (gleitz@mit.edu)
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 

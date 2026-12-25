@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node server/pack.js",
     "start": "node server/index.js",
-    "test": "node test/songs.mjs"
+    "test": "node test/songs.mjs && node test/server.mjs"
   },
   "dependencies": {
     "ws": "^8.23.4"

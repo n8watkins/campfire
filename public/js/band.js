@@ -1,4 +1,4 @@
-// The instruments. Real recordings of a steel-string guitar, a banjo, a harmonica and hand drums, played one note at a time.
+// The instruments. Real recordings of an acoustic guitar, a banjo, a harmonica and hand drums, played one note at a time.
 
 // how each chord is fingered, low string to high; null is a string you don't play
 const GUITAR = {

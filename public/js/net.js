@@ -16,6 +16,14 @@ export class Net {
     addEventListener('online', () => {
       if (!this.up) this.open();
     });
+    // walking out of the house: the old connection is dead but nobody has said so
+    const c = navigator.connection;
+    let kind = c?.type;
+    c?.addEventListener?.('change', () => {
+      if (c.type === kind || c.type === 'none') return;
+      kind = c.type;
+      this.open();
+    });
   }
   now() {
     return performance.now() + this.off;

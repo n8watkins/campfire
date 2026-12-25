@@ -1,5 +1,7 @@
 """Pack recorded instrument notes into one small MP3 per instrument plus a table saying where each note starts.
-usage: python -I tools/instruments.py <downloads> <public/assets/snd>"""
+usage: python -I tools/instruments.py <downloads> <public/assets/snd>
+The recordings come from: guitar, github.com/nbrosowsky/tonejs-instruments at 622c2f1; banjo, github.com/gleitz/midi-js-soundfonts at 044fab8;
+harmonica and drums, github.com/sgossner/VCSL at c1ea7bc. Who made them and on what terms is in public/credits.txt."""
 import glob, json, os, subprocess, sys
 import numpy as np
 SRC, OUT = sys.argv[1], sys.argv[2]; SR = 44100; os.makedirs(OUT, exist_ok=True)

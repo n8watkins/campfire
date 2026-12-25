@@ -17,7 +17,9 @@ export class Ghost {
     this.ready = new Promise((ok, no) => {
       ws.on('close', no);
       ws.on('open', () =>
-        ws.send(JSON.stringify({ t: 'hi', n: name, a: this.o.a, camp: this.o.camp, opus: this.o.opus ?? true })),
+        ws.send(
+          JSON.stringify({ t: 'hi', n: name, a: this.o.a, camp: this.o.camp, opus: this.o.opus ?? true, k: this.o.k }),
+        ),
       );
       ws.on('message', (d, bin) => {
         if (bin) {

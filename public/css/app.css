@@ -297,6 +297,13 @@ input:focus-visible + .sw {
   min-height: 1.4em;
   color: #dcdccf;
 }
+#fine {
+  justify-self: start;
+  margin: -6px 0 0;
+  padding: 6px 0;
+  font-size: 15px;
+  color: #b5bfca;
+}
 .arrow {
   position: absolute;
   top: 50%;
@@ -745,6 +752,9 @@ body:not(.loading) .match {
   #who {
     text-align: center;
   }
+  #fine {
+    justify-self: center;
+  }
   #sheet {
     left: 12px;
     right: 12px;
@@ -795,6 +805,11 @@ body:not(.loading) .match {
   }
   #sheet {
     max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 40px - var(--sb) - var(--st));
+  }
+  #sheet.left {
+    max-height: calc(100vh - 78px);
+    max-height: calc(100dvh - 78px - var(--st));
   }
   #say {
     bottom: 12vh;

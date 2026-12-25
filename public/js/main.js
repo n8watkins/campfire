@@ -94,7 +94,7 @@ function fail(e) {
 }
 function pickTier() {
   const f = Q.get('q') || store.get('look');
-  if (f === 'hi' || f === 'lo') return f;
+  if (f === 'lo' || (f === 'hi' && (!phone || Q.get('q')))) return f;
   if (phone) return 'lo';
   const c = document.createElement('canvas').getContext('webgl2'),
     x = c?.getExtension('WEBGL_debug_renderer_info'),
@@ -103,6 +103,7 @@ function pickTier() {
   return /swiftshader|llvmpipe|basic render|mali|adreno|powervr|hd graphics [2-5]\d{2,3}\b/i.test(n) ? 'lo' : 'hi';
 }
 let av = clamp(+(store.get('av') ?? Math.random() * 12) | 0, 0, 11),
+  worn = 0,
   doll = null,
   E = null;
 async function load() {
@@ -141,6 +142,7 @@ async function load() {
 function wear(b, hello) {
   doll?.free();
   doll = new Person(b);
+  worn = CAST.indexOf(b.id);
   Object.assign(doll, { pos: [1.02, 0, -0.62], yaw: -0.12, smile: 0.55 });
   doll.pos[1] = floorAt(...[doll.pos[0], doll.pos[2]]);
   if (hello) doll.gesture('wave');
@@ -182,14 +184,22 @@ class Camper {
     this.buf = [];
     this.late = 60;
     this.mode = 0;
-    Body.load(CAST[a % 12], G.tier).then(b => {
-      if (this.gone) return;
-      this.p = new Person(b);
-      this.p.onstep = (p, sp) => {
-        const d = onDock(p.vp[0], p.vp[2]);
-        snd.step(p.vp[0], p.vp[1], p.vp[2], d, sp, false);
-      };
-    });
+    this.dress(0);
+  }
+  /** fetch their body, and keep trying: a friend you can hear but not see is no good to anyone */
+  dress(n) {
+    if (this.gone) return;
+    Body.load(CAST[this.av % 12], G.tier).then(
+      b => {
+        if (this.gone) return;
+        this.p = new Person(b);
+        this.p.onstep = (p, sp) => {
+          const d = onDock(p.vp[0], p.vp[2]);
+          snd.step(p.vp[0], p.vp[1], p.vp[2], d, sp, false);
+        };
+      },
+      () => setTimeout(() => this.dress(n + 1), Math.min(15000, 2000 * 1.6 ** n)),
+    );
   }
   push(s, t) {
     const l = t - s.t;
@@ -312,6 +322,9 @@ addEventListener('keydown', e => {
     if (e.key === 'ArrowRight') cycle(1);
   }
 });
+/** a phone locks itself after half a minute of just sitting and talking, which is most of camping */
+const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
+const NOSOUND = "The sound didn't load. It tries again whenever you tap.";
 $('#name').value = store.get('name') || '';
 $('#voice').checked = store.get('voice') !== '0';
 $('#enter').addEventListener('submit', async e => {
@@ -325,6 +338,7 @@ $('#enter').addEventListener('submit', async e => {
     return;
   }
   G.phase = 'joining';
+  awake();
   store.set('name', name);
   store.set('voice', wantMic ? '1' : '0');
   $('#name').blur();
@@ -343,7 +357,10 @@ $('#enter').addEventListener('submit', async e => {
   });
   G.voice.opus = G.opus;
   let micErr = '';
-  if (wantMic)
+  if (wantMic) {
+    const ask = setTimeout(() => {
+      $('#who').textContent = 'Your browser is asking to use the microphone. Answer that and you walk in.';
+    }, 700);
     try {
       await G.voice.start(false);
     } catch (x) {
@@ -352,13 +369,18 @@ $('#enter').addEventListener('submit', async e => {
           ? "Your microphone is blocked, so friends can't hear you. You can allow it in your browser's settings."
           : 'No microphone found. You can still hear everyone.';
     }
+    clearTimeout(ask);
+    $('#who').textContent = '';
+  }
+  if (!snd.ready) micErr = NOSOUND;
   me.name = name;
   me.p = doll;
   doll = null;
   me.p.onstep = (p, sp) => snd.step(p.vp[0], p.vp[1], p.vp[2], onDock(p.vp[0], p.vp[2]), sp, true);
   G.jam ??= new Jam(G);
   G.micErr = micErr;
-  G.net = new Net({ n: name, a: av, camp, opus: G.opus }, onNet);
+  // the key is how the camp knows it's still you when your phone swaps Wi-Fi for cellular
+  G.net = new Net({ n: name, a: worn, camp, opus: G.opus, k: crypto.randomUUID?.() || String(Math.random()) }, onNet);
   micLook();
   joinTimer = setTimeout(() => {
     if (G.phase === 'joining') $('#who').textContent = 'Still trying to reach the camp. Check your connection.';
@@ -369,7 +391,8 @@ function begin(m) {
   clearTimeout(joinTimer);
   const fresh = G.phase !== 'camp';
   me.id = m.id;
-  me.out = false;
+  me.out = !!m.out;
+  G.net.hi.camp = m.camp;
   for (const r of [...G.R.values()]) forget(r.id);
   for (const c of m.people) meet(c);
   G.logs = m.logs.map(g => ({ ...g }));
@@ -415,9 +438,13 @@ function begin(m) {
       );
     }, 620);
   } else {
+    if (!me.out) ui.black(false);
+    if (me.hold === 'log' && !m.log) hold('');
     if (me.seat >= 0) G.net.send({ t: 'sit', i: me.seat });
-    ui.say("You're back in camp.");
+    if (m.v === G.v) ui.say("You're back in camp.");
+    else ui.say('The camp just got an update. Reload the page when it suits you.', 9000);
   }
+  G.v ??= m.v;
 }
 function meet(c) {
   forget(c.id);
@@ -583,6 +610,7 @@ function onNet(k, a, b, c, d, e) {
         me.out = true;
         cam.shake = 1;
         setTimeout(() => {
+          if (!me.out) return;
           ui.black(
             true,
             a.had === 'stick'
@@ -793,7 +821,7 @@ function people() {
     url = location.origin + location.pathname + (G.camp && G.camp !== 'main' ? '?camp=' + G.camp : '');
   const s = ui.open(
     'people',
-    `<h2>${L.length ? 'Around the fire' : "You're the only one here"}</h2>${L.length ? `<ul class="rows"><li><span><b>${esc(me.name)}</b><small>That's you</small></span></li>${L.map(r => `<li><span><b>${esc(r.name)}</b></span><button data-m="${r.id}">${G.voice?.muted.has(r.id) ? 'Unmute' : 'Mute'}</button></li>`).join('')}</ul>` : '<p>Send the link to a friend and they walk straight in, from a phone or a computer.</p>'}<button class="wide" id="copy">Copy the link to this camp</button>${G.camp === 'main' ? '<button class="wide line" id="own">Start a private camp</button>' : ''}<button class="wide line" id="look">${G.tier === 'hi' ? 'Use lighter graphics' : 'Use richer graphics'}</button>`,
+    `<h2>${L.length ? 'Around the fire' : "You're the only one here"}</h2>${L.length ? `<ul class="rows"><li><span><b>${esc(me.name)}</b><small>That's you</small></span></li>${L.map(r => `<li><span><b>${esc(r.name)}</b></span><button data-m="${r.id}">${G.voice?.muted.has(r.id) ? 'Unmute' : 'Mute'}</button></li>`).join('')}</ul>` : '<p>Send the link to a friend and they walk straight in, from a phone or a computer.</p>'}<button class="wide" id="copy">Copy the link to this camp</button>${G.camp === 'main' ? '<button class="wide line" id="own">Start a private camp</button>' : ''}${phone ? '' : `<button class="wide line" id="look">${G.tier === 'hi' ? 'Use lighter graphics' : 'Use richer graphics'}</button>`}`,
     true,
   );
   if (!s) return;
@@ -832,13 +860,16 @@ function people() {
           'kettle',
           'granite',
         ],
-        c = () => w[(Math.random() * w.length) | 0];
-      location.search = `?camp=${c()}-${c()}-${(100 + Math.random() * 900) | 0}`;
+        r = crypto.getRandomValues(new Uint32Array(3));
+      // long enough that nobody finds it by guessing
+      location.search = `?camp=${w[r[0] % w.length]}-${w[r[1] % w.length]}-${r[2].toString(36)}`;
     };
-  s.querySelector('#look').onclick = () => {
-    store.set('look', G.tier === 'hi' ? 'lo' : 'hi');
-    location.reload();
-  };
+  const l = s.querySelector('#look');
+  if (l)
+    l.onclick = () => {
+      store.set('look', G.tier === 'hi' ? 'lo' : 'hi');
+      location.reload();
+    };
 }
 function instruments() {
   ui.pick(
@@ -899,9 +930,11 @@ async function toggleMic() {
     ui.say("Your mic's on. Your character talks when you do.");
   } catch (e) {
     ui.say(
-      e.name === 'NotAllowedError'
-        ? "Your microphone is blocked. Allow it in your browser's site settings."
-        : 'No microphone found.',
+      !snd.ready
+        ? NOSOUND
+        : e.name === 'NotAllowedError'
+          ? "Your microphone is blocked. Allow it in your browser's site settings."
+          : 'No microphone found.',
     );
   }
   micLook();
@@ -913,6 +946,34 @@ G.standUp = standUp;
 G.hold = hold;
 G.putAway = putAway;
 G.emote = emote;
+// A phone only turns a touch into a click when no other finger is down, and walking keeps a thumb down.
+// So here a tap on a button counts by itself.
+for (const box of ['#hud', '#sheet'])
+  $(box).addEventListener(
+    'touchstart',
+    e => {
+      const el = e.target,
+        b = el.closest('button'),
+        t = e.changedTouches[0],
+        s = $('#sheet').scrollTop;
+      if (!b) return;
+      const end = x => {
+        const u = [...x.changedTouches].find(q => q.identifier === t.identifier);
+        if (!u) return;
+        el.removeEventListener('touchend', end);
+        el.removeEventListener('touchcancel', end);
+        const moved = Math.hypot(u.clientX - t.clientX, u.clientY - t.clientY) > 16 || $('#sheet').scrollTop !== s;
+        if (x.type !== 'touchend' || !x.cancelable || moved) return;
+        x.preventDefault(); // or the browser would click it a second time
+        b.click();
+      };
+      // on the very thing touched, so it still arrives if the buttons have changed by the time you let go
+      el.addEventListener('touchend', end, { passive: false });
+      el.addEventListener('touchcancel', end);
+    },
+    { passive: true },
+  );
+input.on.tap = () => ui.close();
 $('#b-mic').onclick = toggleMic;
 $('#b-people').onclick = people;
 G.face = new Face(G);
@@ -1275,6 +1336,7 @@ function blocked(x, z) {
 let last = 0,
   slow = 0,
   quick = 0,
+  capped = false,
   avg = 16,
   sendT = 0,
   lookT = 0;
@@ -1453,7 +1515,12 @@ function pace(ms) {
     slow = 0;
   } else slow = quick = 0;
   if (slow > 1300 && E.scale > 0.5) {
-    E.scale = Math.max(0.5, E.scale * 0.87);
+    // A phone saving its battery draws 30 times a second however small the picture gets.
+    // If shrinking it didn't help, that's what this is, so put the picture back.
+    if (!capped && E.scale < 0.77 && avg > 31 && avg < 36) {
+      E.scale = 1;
+      capped = true;
+    } else if (!capped || avg > 36) E.scale = Math.max(0.5, E.scale * 0.87);
     slow = 0;
   }
   if (quick > 9000 && E.scale < 1) {
@@ -1628,10 +1695,16 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     last = performance.now();
     snd.ctx?.resume();
+    if (G.phase === 'camp') awake();
   }
 });
 addEventListener('pagehide', () => G.net?.close());
+// swiping back brings the old page to life with its connection gone
+addEventListener('pageshow', e => {
+  if (e.persisted) location.reload();
+});
 addEventListener('pointerdown', () => {
+  if (G.phase === 'camp' && !snd.ctx) snd.start().catch(() => {});
   if (snd.ctx?.state === 'suspended' || snd.ctx?.state === 'interrupted') snd.ctx.resume();
 });
 load().catch(fail);

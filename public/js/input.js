@@ -87,7 +87,8 @@ export class Input {
       if (p.j) {
         this.jp = null;
         this.rest();
-      } else if (e.type === 'pointerup' && e.timeStamp - p.t < 260 && Math.hypot(p.x - p.x0, p.y - p.y0) < 9)
+      }
+      if (e.type === 'pointerup' && e.timeStamp - p.t < 260 && Math.hypot(p.x - p.x0, p.y - p.y0) < 9)
         this.on.tap?.(p.x, p.y);
       if (!this.ptr.size) el.classList.remove('grab');
     };

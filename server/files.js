@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 const ROOT = path.resolve(import.meta.dirname, '../public');
 export const PACKED = path.resolve(import.meta.dirname, '../packed');
 export const TYPE = {
+  '': 'text/plain; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
@@ -27,7 +28,19 @@ export const TYPE = {
   '.webmanifest': 'application/manifest+json',
 };
 /** what gets smaller when squeezed. Pictures, sound and fonts already are. */
-export const PACK = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.bin', '.wasm', '.txt', '.webmanifest']);
+export const PACK = new Set([
+  '',
+  '.html',
+  '.js',
+  '.mjs',
+  '.css',
+  '.json',
+  '.svg',
+  '.bin',
+  '.wasm',
+  '.txt',
+  '.webmanifest',
+]);
 
 export const file = (buf, ext) => ({ buf, ext, id: crypto.createHash('sha1').update(buf).digest('hex').slice(0, 20) });
 export const files = new Map();
@@ -38,6 +51,12 @@ export const files = new Map();
     else files.set('/' + path.relative(ROOT, f).split(path.sep).join('/'), file(fs.readFileSync(f), path.extname(f)));
   }
 })(ROOT);
+
+/** changes whenever the game itself does, so people who are already in camp can be told */
+export const BUILD = file([...files].flatMap(([u, f]) => (/^\/(js|css)\//.test(u) ? f.id : [])).join(), '').id.slice(
+  0,
+  8,
+);
 
 const br = promisify(zlib.brotliCompress);
 export const squeeze = (buf, quality) =>

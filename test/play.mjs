@@ -66,6 +66,7 @@ const X = {
       },
       String(o.av ?? 0),
     );
+    if (o.init) await p.addInitScript(o.init);
     for (const [file, subs] of Object.entries(o.patch || {}))
       await c.route('**/js/' + file, async r => {
         let b = fs.readFileSync(path.join(import.meta.dirname, '../public/js', file), 'utf8');

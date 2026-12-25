@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Privacy and credits, Camp Nightlong</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0a111d" />
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <style>
+      @font-face {
+        font-family: 'National Park';
+        font-weight: 200 800;
+        font-display: swap;
+        src: url(fonts/national-park.woff2) format('woff2');
+      }
+      body {
+        margin: 0 auto;
+        max-width: 62ch;
+        padding: clamp(28px, 8vh, 88px) 24px 72px;
+        background: #0a111d;
+        color: #e6e4da;
+        font:
+          450 18px/1.55 'National Park',
+          'Trebuchet MS',
+          sans-serif;
+      }
+      h1,
+      h2 {
+        color: #f1eee4;
+        line-height: 1.05;
+        letter-spacing: -0.015em;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(38px, 8vw, 60px);
+        font-weight: 800;
+        margin: 0 0 0.7em;
+      }
+      h2 {
+        font-size: 27px;
+        font-weight: 750;
+        margin: 2em 0 0.5em;
+      }
+      p {
+        margin: 0 0 1em;
+      }
+      a {
+        color: #ffad52;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid #ffad52;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Privacy and credits</h1>
+    <p>
+      There are no accounts here. Your name and the camper you picked go to the camp so your friends can see you, and
+      the camp forgets them when you leave. Your browser remembers them on your own device, so you don't have to pick
+      again.
+    </p>
+    <p>
+      <b>Your voice</b> passes through the server to the people in your camp as you speak. The game doesn't record it.
+      Anyone with a camp's link can walk in and listen. The main camp is open to everybody, so for just your friends,
+      start a private camp and share that link instead.
+    </p>
+    <p>
+      <b>Your camera</b> is off until you turn it on. The picture is read on your own device and never sent anywhere.
+      Only numbers for your expression and head position go to the people in your camp. Google's face tracking library
+      normally sends usage reports to Google. This game blocks them.
+    </p>
+    <p>Whoever hosts this site can see technical details like your IP address, as with any website.</p>
+
+    <h2>Who made what</h2>
+    <p>
+      The game was written from scratch, with no game engine. Some parts were made by other people, and none of them
+      endorse it.
+    </p>
+    <p>
+      The campers and the way they move come from
+      <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox</a>.
+    </p>
+    <p>
+      The guitar is adapted from <a href="https://github.com/nbrosowsky/tonejs-instruments">tonejs-instruments</a> by
+      Nicholaus P. Brosowsky, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, from recordings by
+      the University of Iowa Electronic Music Studios.
+    </p>
+    <p>
+      The banjo is adapted from Fluid (R3) SoundFont by Frank Wen, through
+      <a href="https://github.com/gleitz/midi-js-soundfonts">MIDI.js Soundfonts</a> by Benjamin Gleitzman,
+      <a href="https://creativecommons.org/licenses/by/3.0/us/">CC BY 3.0 US</a>.
+    </p>
+    <p>
+      The harmonica and hand drums are from the
+      <a href="https://github.com/sgossner/VCSL">Versilian Community Sample Library</a>.
+    </p>
+    <p>
+      Face tracking is <a href="https://github.com/google-ai-edge/mediapipe">MediaPipe</a> by Google, and the lettering
+      is <a href="https://github.com/benhoepner/National-Park">National Park</a>. Two small formulas in the drawing code
+      are by David Hoskins and Stephen Hill.
+    </p>
+    <p>
+      What was changed, and every licence in full: <a href="credits.txt">credits</a>,
+      <a href="vendor/mediapipe-1.5.0/LICENSE">MediaPipe licence</a>,
+      <a href="vendor/mediapipe-1.5.0/NOTICE">MediaPipe notices</a>.
+    </p>
+  </body>
+</html>

@@ -77,7 +77,38 @@ export class Camp {
     }
   }
 
+  knows(key) {
+    return key && [...this.P.values()].find(p => p.key === key);
+  }
+  hello(p) {
+    this.send(p, {
+      t: 'hello',
+      id: p.id,
+      camp: this.name,
+      now: now(),
+      at: [p.x, p.z, p.yaw],
+      people: [...this.P.values()].filter(q => q !== p).map(q => this.card(q)),
+      logs: this.logs,
+      pile: this.pile,
+      song: this.song,
+      treats: this.treats,
+      opus: this.opus,
+      bear: this.bear.st,
+      out: p.out ? 1 : 0,
+      log: p.log ? 1 : 0,
+      v: Camp.build,
+    });
+  }
   join(ws, hi) {
+    const old = this.knows(hi.k);
+    if (old) {
+      // the same person on a new connection: the old one died without anybody noticing
+      const dead = old.ws;
+      old.ws = ws;
+      dead.terminate();
+      this.hello(old);
+      return old;
+    }
     if (!this.P.size && now() - this.idleSince > 20000) {
       this.light(3);
       this.pile = Math.max(this.pile, PILE_START);
@@ -92,6 +123,7 @@ export class Camp {
     const p = {
       id,
       ws,
+      key: hi.k,
       name: hi.n,
       av: hi.a,
       opus: !!hi.opus,
@@ -105,6 +137,7 @@ export class Camp {
       last: null,
       dirty: false,
       out: false,
+      log: false,
       chops: 0,
       budget: 260,
       bytes: 90000,
@@ -112,31 +145,23 @@ export class Camp {
     this.P.set(id, p);
     this.opus = this.opus ?? true;
     this.codec();
-    this.send(p, {
-      t: 'hello',
-      id,
-      camp: this.name,
-      now: now(),
-      at: [x, z, Math.PI],
-      people: [...this.P.values()].filter(q => q !== p).map(q => this.card(q)),
-      logs: this.logs,
-      pile: this.pile,
-      song: this.song,
-      treats: this.treats,
-      opus: this.opus,
-      bear: this.bear.st,
-    });
+    this.hello(p);
     this.cast({ t: 'in', p: this.card(p) }, p);
     return p;
   }
   leave(p) {
     if (!this.P.delete(p.id)) return;
     if (p.seat >= 0 && this.seats[p.seat] === p.id) this.seats[p.seat] = 0;
-    if (HOLD[p.hold] === 'log') this.pile = Math.min(PILE_MAX, this.pile + 1);
     this.cast({ t: 'out', id: p.id });
+    if (p.log) this.putBack(p);
     this.codec();
     if (this.song && !this.P.size) this.song = null;
     if (!this.P.size) this.idleSince = now();
+  }
+  putBack(p) {
+    p.log = false;
+    this.pile = Math.min(PILE_MAX, this.pile + 1);
+    this.cast(this.fire());
   }
   unseat(p) {
     if (p.seat >= 0 && this.seats[p.seat] === p.id) this.seats[p.seat] = 0;
@@ -220,17 +245,19 @@ export class Camp {
         }
         break;
       case 'take':
-        if (this.pile > 0) {
+        if (p.log) break;
+        if (this.pile > 0 && near(p, PILE, 4.5)) {
+          p.log = true;
           this.pile--;
           this.cast(this.fire());
         } else this.send(p, { t: 'nolog' });
         break;
       case 'back':
-        this.pile = Math.min(PILE_MAX, this.pile + 1);
-        this.cast(this.fire());
+        if (p.log) this.putBack(p);
         break;
       case 'feed': {
-        if (!near(p, { x: 0, z: 0 }, 4.5)) break;
+        if (!p.log || !near(p, { x: 0, z: 0 }, 4.5)) break;
+        p.log = false;
         const used = new Set(this.logs.map(g => g.s));
         let s = 0;
         while (used.has(s)) s++;
@@ -267,15 +294,11 @@ export class Camp {
         this.cast({ t: 'eat', id, q: +m.q || 0 }, p);
         break;
       case 'skip':
-        if ([m.x, m.z, m.a, m.p].every(Number.isFinite))
-          this.cast({ t: 'skip', id, x: m.x, z: m.z, a: m.a, p: clamp(m.p) }, p);
+        if ([m.x, m.z, m.a, m.p].every(Number.isFinite) && near(p, m, 3))
+          this.cast({ t: 'skip', id, x: m.x, z: m.z, a: m.a % 7, p: clamp(m.p) }, p);
         break;
       case 'song':
-        if (
-          typeof m.s === 'string' &&
-          m.s.length < 24 &&
-          (!this.song || now() > this.song.t0 + this.song.len || m.force)
-        ) {
+        if (typeof m.s === 'string' && m.s.length < 24 && (!this.song || now() > this.song.t0 + this.song.len)) {
           const len = clamp(+m.len || 120000, 5000, 600000);
           this.song = { s: m.s, t0: Math.round(now() + 4200), len, by: id };
           this.fun(0.08);
@@ -283,12 +306,10 @@ export class Camp {
         }
         break;
       case 'stop':
-        if (this.song) {
+        if (this.song && (this.song.by === id || !this.P.has(this.song.by))) {
           this.song = null;
           this.cast({ t: 'song', song: null, by: id });
         }
-        break;
-      case 'rtc':
         break;
     }
   }
@@ -297,6 +318,7 @@ export class Camp {
     this.unseat(p);
     const had = HOLD[p.hold];
     p.hold = 0;
+    p.log = false;
     const tent = TENTS[p.id % TENTS.length],
       [x, z] = collide(tent.x + Math.sin(tent.yaw) * 2.6, tent.z + Math.cos(tent.yaw) * 2.6, 0.3);
     this.cast({ t: 'caught', id: p.id, had });

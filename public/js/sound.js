@@ -19,6 +19,12 @@ export class Sound {
       this.ctx.resume();
       return;
     }
+    try {
+      // or an iPhone with its silent switch on plays nothing at all
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    } catch {
+      /* older phones */
+    }
     const C = (this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }));
     C.resume();
     const G = v => {
@@ -46,7 +52,13 @@ export class Sound {
       s2 = G(0.2);
     this.people.connect(s1).connect(this.wet);
     this.music.connect(s2).connect(this.wet);
-    await C.audioWorklet.addModule(new URL('./worklets.js', import.meta.url));
+    try {
+      await C.audioWorklet.addModule(new URL('./worklets.js', import.meta.url));
+    } catch (e) {
+      C.close();
+      this.ctx = null; // so the next tap starts over
+      throw e;
+    }
     this.fireN = new AudioWorkletNode(C, 'fire', { numberOfInputs: 0, outputChannelCount: [1] });
     this.fireG = G(0.95);
     this.fireP = this.panner(0, 0.4, 0, 1.7, 1.05);

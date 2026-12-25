@@ -44,7 +44,12 @@ const head = ab => {
 export class Clips {
   static cache = {};
   static load(sex) {
-    return (Clips.cache[sex] ??= get(`assets/people/clips_${sex}.bin`).then(ab => new Clips(ab)));
+    return (Clips.cache[sex] ??= get(`assets/people/clips_${sex}.bin`)
+      .then(ab => new Clips(ab))
+      .catch(e => {
+        delete Clips.cache[sex];
+        throw e;
+      }));
   }
   constructor(ab) {
     const [H, o] = head(ab);
@@ -176,7 +181,10 @@ export class Body {
       ]);
       Object.assign(b, { hc, hn, bc, bn, ho });
       return b;
-    })());
+    })().catch(e => {
+      delete Body.cache[id]; // a download that failed once shouldn't fail for good
+      throw e;
+    }));
   }
   constructor(id, ab, clips) {
     const [H, o] = head(ab);

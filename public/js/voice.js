@@ -193,6 +193,7 @@ export class Voice {
   /** music: true hears everything as is, for singing and real instruments */
   async start(music = false) {
     const C = this.snd.ctx;
+    if (!this.snd.ready) throw new Error('nosound');
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('nomic');
     try {
       if ('audioSession' in navigator) navigator.audioSession.type = 'play-and-record';

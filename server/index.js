@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { Camp, MAX_PEOPLE } from './camp.js';
-import { files, file, pack, PACK, TYPE } from './files.js';
+import { files, file, pack, PACK, TYPE, BUILD } from './files.js';
 import { cleanName, cleanCamp } from '../public/js/rules.js';
 
 const PORT = +process.env.PORT || 8080,
@@ -86,7 +86,9 @@ const server = http.createServer(async (q, a) => {
 
 // ---- camps
 const camps = new Map();
-const room = name => {
+Camp.build = BUILD;
+const room = (name, key) => {
+  if (camps.get(name)?.knows(key)) return camps.get(name);
   for (let i = 1; ; i++) {
     const k = i > 1 ? `${name}-${i}` : name;
     let c = camps.get(k);
@@ -132,6 +134,7 @@ wss.on('connection', ws => {
   ws.on('message', (b, bin) => {
     ws.alive = true;
     try {
+      if (me && me.ws !== ws) return;
       if (bin) {
         if (me) camp.binary(me, b);
         return;
@@ -140,8 +143,9 @@ wss.on('connection', ws => {
       if (!m || typeof m !== 'object') return;
       if (me) camp.event(me, m);
       else if (m.t === 'hi') {
-        camp = room(cleanCamp(m.camp));
-        me = camp.join(ws, { n: cleanName(m.n), a: Math.abs(m.a | 0) % 12, opus: m.opus });
+        const k = typeof m.k === 'string' && m.k.length > 9 && m.k.length < 65 ? m.k : '';
+        camp = room(cleanCamp(m.camp), k);
+        me = camp.join(ws, { n: cleanName(m.n), a: Math.abs(m.a | 0) % 12, opus: m.opus, k });
       }
     } catch (e) {
       if (!(e instanceof SyntaxError)) console.error('message', e);
@@ -151,7 +155,7 @@ wss.on('connection', ws => {
     clearTimeout(late);
     const n = perIp.get(ws.ip) - 1;
     n > 0 ? perIp.set(ws.ip, n) : perIp.delete(ws.ip);
-    if (me) camp.leave(me);
+    if (me?.ws === ws) camp.leave(me);
   });
 });
 let last = performance.now();

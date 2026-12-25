@@ -12,6 +12,12 @@ export function initGL(canvas) {
     desynchronized: false,
   });
   if (!gl) return null;
+  // Phones take the graphics memory back while you're in another app. There's nothing to save, so come back in fresh.
+  canvas.addEventListener('webglcontextlost', () => {
+    const again = () => document.hidden || location.reload();
+    if (performance.now() > 10000) again();
+    document.addEventListener('visibilitychange', again);
+  });
   caps.floatRT = !!gl.getExtension('EXT_color_buffer_float');
   caps.halfRT = caps.floatRT || !!gl.getExtension('EXT_color_buffer_half_float');
   gl.getExtension('OES_texture_float_linear');

@@ -2,7 +2,6 @@
   "name": "Camp Nightlong",
   "short_name": "Camp",
   "description": "A campsite you walk around in with your friends.",
-  "start_url": "/",
   "display": "fullscreen",
   "background_color": "#0a111d",
   "theme_color": "#0a111d",
