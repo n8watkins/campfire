@@ -331,7 +331,7 @@ export class Jam {
       : `<ul class="rows songs">${[['', 'No song, just play', 'Any note goes with any other.'], ...SONGS.map(s => [s.id, s.name, s.note])].map(([id, n, t]) => `<li><button data-s="${id}"><span><b>${esc(n)}</b><small>${esc(t)}</small></span></button></li>`).join('')}</ul>`;
     const s = G.ui.open(
       'play',
-      `<h2>${join ? esc(this.S.L.name) : inst ? `Play the ${NAME[h]}` : 'Sing something'}</h2>${inst ? `<div class="seg" role="radiogroup">${T3.map(([k, t]) => `<button role="radio" data-h="${k}" aria-checked="${k === how}">${t}</button>`).join('')}</div>` : ''}<p id="hownote">${note[how]}</p><label class="voice" id="ears" ${how === 'real' ? '' : 'hidden'}><input type="checkbox" ${store.get('ears') === '1' ? 'checked' : ''}/><span class="sw"></span><span>I'm wearing headphones<small>It sounds best with them. Without, the game has to filter itself out of your mic.</small></span></label>${list}${join ? '<button class="wide" id="joinit">Join in</button>' : ''}`,
+      `<h2>${join ? esc(this.S.L.name) : inst ? `Play the ${NAME[h]}` : 'Sing something'}</h2>${inst ? `<div class="seg" role="radiogroup">${T3.map(([k, t]) => `<button role="radio" data-h="${k}" aria-checked="${k === how}">${t}</button>`).join('')}</div>` : ''}<p id="hownote">${note[how]}</p><label class="voice" id="ears" ${how === 'real' ? '' : 'hidden'}><input type="checkbox" ${store.get('ears') === '1' ? 'checked' : ''}/><span class="sw"></span><span>I'm wearing headphones<br /><small>It sounds best with them. Without, the game has to filter itself out of your mic.</small></span></label>${list}${join ? '<button class="wide" id="joinit">Join in</button>' : ''}`,
     );
     if (!s) return;
     let pick = how;
