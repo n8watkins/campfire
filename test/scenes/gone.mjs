@@ -17,7 +17,15 @@ export default async X => {
           };
         },
       }),
-      X.player('Sam', { ...o, av: 5 }),
+      X.player('Sam', {
+        ...o,
+        av: 5,
+        init: () => {
+          // as on an Android phone, which knows what kind of connection it has
+          const c = Object.assign(new EventTarget(), { type: 'wifi' });
+          Object.defineProperty(navigator, 'connection', { get: () => c });
+        },
+      }),
     ]);
   const says = p =>
       p.evaluate(() => {
@@ -127,5 +135,28 @@ export default async X => {
     !/second fire/.test(hid) && /second fire/.test(now) && (await a.evaluate(() => G.camp)) === 'main-2',
     [hid, now],
   );
+  // the address has had its share for today, and you do what the message says: turn off the Wi-Fi
+  X.srv('for (const v of visits.values()) v.sent = END + 1');
+  await until(b, () => /share of the camp for today/.test(document.querySelector('#say').textContent));
+  await X.sleep(9000);
+  const told = await says(b);
+  X.srv('for (const v of visits.values()) v.sent = 0');
+  await b.evaluate(() => {
+    navigator.connection.type = 'cellular';
+    navigator.connection.dispatchEvent(new Event('change'));
+  });
+  await b.waitForFunction(() => window.G?.phase === 'door', null, { timeout: 30000 });
+  const name = await b.evaluate(() => document.querySelector('#name').value);
+  await X.enter(b);
+  await X.light(b);
+  await X.sleep(2500);
+  ok(
+    'used up for today: it stays on the screen, and with another connection you walk in again',
+    /own internet still works/.test(told) && name === 'Sam' && !/share/.test(await says(b)),
+    [told, name, await says(b)],
+  );
+  await b.evaluate(() => G.net.ws.close());
+  await X.sleep(500);
+  ok('and are back by yourself after the next hiccup', await until(b, () => G.net.up));
   console.log('errors', JSON.stringify([...a.errs, ...b.errs].filter(e => !/WebSocket|cut off/.test(e)).slice(0, 4)));
 };

@@ -246,6 +246,7 @@ class Speaker extends AudioWorkletProcessor {
           break;
         }
         this.miss++;
+        this.r = Math.min(this.r, this.w - 3); // big steps at low rates can end up past the last of it
         this.hole = this.need = 0;
         this.low = 1e9;
         this.lowN = 0;

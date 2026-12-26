@@ -255,11 +255,11 @@ h1 {
 }
 /* a narrow phone: what it uses goes under what it does */
 @media (max-width: 430px) {
-  .voice {
+  #enter .voice {
     flex-wrap: wrap;
     row-gap: 0;
   }
-  .voice small {
+  #enter .voice small {
     flex: 1 0 100%;
     margin: -6px 0 0 57px;
   }
@@ -879,7 +879,7 @@ body:not(.loading) .match {
   }
 }
 /* a small phone upright: the arrows move up beside the camper's head, clear of the name */
-@media (max-aspect-ratio: 20/19) and (max-height: 600px) {
+@media (max-aspect-ratio: 20/19) and (max-height: 640px) {
   .arrow {
     top: 32%;
   }

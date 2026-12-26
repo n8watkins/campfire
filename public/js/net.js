@@ -20,8 +20,10 @@ export class Net {
         this.open(); // nine questions and no answer
       else this.ping();
     }, 1000);
+    // the camp sent this internet connection home for today, and now there is another one: walk in again
+    const go = () => (this.dead ? location.reload() : this.open());
     addEventListener('online', () => {
-      if (!this.up) this.open();
+      if (!this.up || this.dead) go();
     });
     // walking out of the house: the old connection is dead but nobody has said so
     const c = navigator.connection;
@@ -29,7 +31,7 @@ export class Net {
     c?.addEventListener?.('change', () => {
       if (c.type === kind || c.type === 'none') return;
       kind = c.type;
-      this.open();
+      go();
     });
     // a phone that was asleep: don't wait to find out that the line went dead meanwhile
     document.addEventListener('visibilitychange', () => {

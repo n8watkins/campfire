@@ -82,7 +82,12 @@ const X = {
     if (o.route) await o.route(c);
     const L = o.net ? await link(port, o.net) : null;
     if (L) p.link = L;
-    await p.goto(`http://localhost:${L ? L.port : port}/?q=${o.q || 'lo'}${o.camp ? '&camp=' + o.camp : ''}`);
+    const at = `http://localhost:${L ? L.port : port}/?q=${o.q || 'lo'}${o.camp ? '&camp=' + o.camp : ''}`;
+    if (o.wait === false) {
+      p.goto(at).catch(() => {});
+      return p;
+    }
+    await p.goto(at);
     await p.waitForFunction(() => window.G?.phase === 'door' || !document.body.classList.contains('loading'), null, {
       timeout: 60000,
     });

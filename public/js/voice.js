@@ -190,12 +190,17 @@ export class Voice {
   get playing() {
     return !!this.music;
   }
+  /** what your microphone is open for, or will be in a moment: 'talk', 'music' or nothing */
+  get use() {
+    return this.next || (this.live ? (this.music ? 'music' : 'talk') : '');
+  }
   /** music: true hears everything as is, for singing and real instruments. Says false if you changed your mind before it was ready */
   async start(music = false) {
     const C = this.snd.ctx,
       my = (this.turn = (this.turn || 0) + 1);
     if (!this.snd.ready) throw new Error('nosound');
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('nomic');
+    this.next = music ? 'music' : 'talk';
     try {
       if ('audioSession' in navigator) navigator.audioSession.type = 'play-and-record';
     } catch {
@@ -213,6 +218,7 @@ export class Voice {
         },
       });
     } catch (e) {
+      if (my === this.turn) this.next = '';
       if (!this.live) this.quiet();
       throw e;
     }
@@ -220,6 +226,7 @@ export class Voice {
       for (const t of st.getTracks()) t.stop();
       return false;
     }
+    this.next = '';
     this.stop(true);
     this.st = st;
     this.music = music;
@@ -267,7 +274,10 @@ export class Voice {
     }
   }
   stop(swap) {
-    if (!swap) this.turn = (this.turn || 0) + 1;
+    if (!swap) {
+      this.turn = (this.turn || 0) + 1;
+      this.next = '';
+    }
     // say that this is the end, or friends take the silence for a bad connection
     if (this.live && (this.gate || this.music)) {
       this.seq = (this.seq + 1) & 65535;

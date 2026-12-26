@@ -52,7 +52,8 @@ It's one small Node server that hands out the game and keeps every camp in step 
 - Health check: `/health`
 - It listens on `PORT`
 - Behind a proxy that names visitors in its own header, set `IP_HEADER` to that header, so one visitor's limits don't fall on everybody
-- One internet address gets 500 MB of files and 1.5 GB of sound a day, so nobody can run up your bill. Change `FILES` and `DAY` in `server/index.js` to suit your host
+- One internet address gets 500 MB of files and 1.5 GB of sound a day, and about 2.5 GB of everything together, so one visitor can't run up your bill. Change `FILES` and `DAY` in `server/index.js` to suit your host
+- What it costs: eight friends round the fire for an evening use about 0.6 GB of traffic. It grows with the square of the crowd: a full camp of 24, all walking and six talking at once, uses 2.8 GB an hour
 
 Camps live in memory. Restarting the server puts everyone back in camp a second later, with a fresh fire.
 

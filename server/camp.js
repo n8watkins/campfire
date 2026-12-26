@@ -25,11 +25,13 @@ const near = (p, q, r) => Math.hypot(p.x - q.x, p.z - q.z) < r;
  * its own however short it is: ten thousand short ones weigh ten times what they say.
  */
 const put = (ws, d) => {
+  Camp.puts++;
   ws.due = (ws.due || 0) + 1;
   ws.send(d, (ws.left ??= () => ws.due--));
 };
 const DUE = 1500; // more than this waiting, and nobody is listening
 export class Camp {
+  static puts = 0; // messages, ever, of all the camps together
   constructor(name) {
     this.name = name;
     this.P = new Map();
@@ -235,7 +237,7 @@ export class Camp {
       p.look = s.yaw + s.look;
       p.pitch = s.pitch;
       p.last = s;
-      if (!p.dirty) this.sent += (SLEN + 2) * (this.P.size - 1); // goes out with the next tick
+      if (!p.dirty) this.sent += (SLEN + 4) * this.P.size; // goes out with the next tick, to you as well
       p.dirty = true;
     } else if (k === T.AUDIO && b.length > AUDIO_HEAD && b.length < 2200) {
       const lv = b[4] / 255;

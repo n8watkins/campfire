@@ -215,7 +215,8 @@ void main(){ vec3 c=texture(uC,vUV).rgb; vec3 ns=texture(uNS,vUV).rgb; vec3 G=no
   if(uPart>.5&&vSk<.5) s.alb*=uTint.rgb;
   // teeth and tongue: dark behind closed lips, and lit when the mouth opens. They were painted for daylight, too dark for a
   // fire, and the shadow map is too coarse to know that light gets in between the lips: they ask for theirs just outside
-  float gap=uPart<.5?uPart/.45*step(fract(vUV.x),.205)*step(.62,fract(vUV.y)):0.; if(gap>0.){ s.ro=mix(s.ro,.3,gap); s.alb=mix(s.alb,pow(s.alb,vec3(.5,.6,.62)),gap); s.sss=mix(s.sss,vec3(.8,.42,.3),gap); s.p+=normalize(uFire.xyz-vP)*.07; }
+  // (the mouth's corner of the picture is used for some hair as well, but only the mouth hangs on the head's own bones)
+  float gap=uPart<.5&&vSk>.99?uPart/.45*step(fract(vUV.x),.205)*step(.62,fract(vUV.y)):0.; if(gap>0.){ s.ro=mix(s.ro,.3,gap); s.alb=mix(s.alb,pow(s.alb,vec3(.5,.6,.62)),gap); s.sss=mix(s.sss,vec3(.8,.42,.3),gap); s.p+=normalize(uFire.xyz-vP)*.07; }
   float dn=sat(dot(G,vec3(0.,-1.,0.))); s.ao=(1.-.35*dn*smoothstep(1.6,.2,vP.y-uTint.w))*mix(.22,1.,smoothstep(.05,.85,vAO)); if(vEye<.5) s.alb*=mix(uPart<.5?.02+gap*.95*smoothstep(-.03,.05,vAO):.45,1.,smoothstep(.02,.34,vAO)); else s.ao=max(s.ao,.7);
   s.ao*=1.7; oC=vec4(fogged(shade(s),vP),1.); }
 #endif`;

@@ -104,6 +104,32 @@ for (const [name, sound] of [
     }
 }
 
+// Bluetooth earphones make some phones run at a lower rate and take bigger steps. Gaps in a quiet voice mustn't let through
+// what was in the same place before: here that is as loud as it gets
+for (const rate of [8000, 16000, 24000, 44100, 48000]) {
+  globalThis.sampleRate = rate;
+  for (let k = 0; k < 12; k++) {
+    const s = new made.speaker(),
+      at = Math.random() * 0.3,
+      quiet = [];
+    let n = 0;
+    globalThis.currentTime = 0;
+    while (currentTime < 5.6) {
+      const t = currentTime - 3.4 - at;
+      if (t < 0 || t % 0.5 > 0.1 + 0.07 * Math.floor(t / 0.5))
+        for (; n * 0.02 <= currentTime; n++)
+          s.port.onmessage({ data: { pcm: tone(n * 1.013, n < 140 ? 0.9 : 0.05), end: false, music: false } });
+      const o = new Float32Array(128);
+      s.process([], [[o]]);
+      if (currentTime > 3.3) quiet.push(...o);
+      globalThis.currentTime += 128 / rate;
+    }
+    assert(s.miss > 1, 'these were gaps');
+    assert(loud(quiet) < 0.06, `at ${rate} a gap only holds what was just heard (${loud(quiet).toFixed(3)})`);
+  }
+}
+globalThis.sampleRate = 48000;
+
 const words = play(6, n => (n % 60 < 30 ? tone(n) : n % 60 === 30 ? { end: 1 } : null));
 assert.equal(words.s.miss, 0, 'the end of a sentence is not a gap');
 for (let k = 0; k < 30; k++) {

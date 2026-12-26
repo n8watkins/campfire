@@ -80,6 +80,120 @@ export default async X => {
     ok(`after your no there is no song (${h || 'just your voice'})`, !song && !(await st()).mode);
   }
 
+  // ---- you choose again while the microphone is still opening
+  const mic = on =>
+      p.evaluate(async on => {
+        if (!!G.voice.live !== on) document.querySelector('#b-mic').click();
+        for (let i = 0; i < 100 && !!G.voice.live !== on; i++) await new Promise(r => setTimeout(r, 20));
+      }, on),
+    use = () => p.evaluate(() => G.voice.use),
+    heard = async () => {
+      const n = g.got.audio;
+      await X.sleep(500);
+      return g.got.audio - n;
+    };
+  await p.evaluate(() => {
+    window.no = false;
+    window.think = 0;
+    G.hold('guitar');
+  });
+  for (const talk of [false, true])
+    for (const s of ['', 'clementine']) {
+      await mic(talk);
+      await p.evaluate(() => (window.think = 500));
+      await pick('', 'real');
+      await X.sleep(150);
+      await p.evaluate(() => G.jam.sheet(false));
+      await till(async () => (await st()).mode === 'real');
+      await p.evaluate(s => {
+        window.think = 0;
+        document.querySelector('#sheet [data-h="easy"]').click();
+        document.querySelector(`#sheet [data-s="${s}"]`).click();
+      }, s);
+      await till(async () => (await st()).mode === (s ? 'tap' : 'free'));
+      await X.sleep(500);
+      const is = await use(),
+        n = talk ? 0 : await heard();
+      ok(
+        `easy notes mean no open microphone (${s || 'no song'}, ${talk ? 'talking before' : 'mic off before'})`,
+        is === (talk ? 'talk' : '') && !n,
+        `mic open for ${is || 'nothing'}, ${n} pieces of sound went out`,
+      );
+      await p.evaluate(() => document.querySelector('[data-x]').click());
+      await till(() => !song);
+      await X.sleep(200);
+    }
+  await p.evaluate(() => (window.think = 700));
+  for (let i = 0; i < 2; i++) {
+    await pick('', 'real');
+    await till(async () => (await st()).mode === 'real');
+    await p.evaluate(() => document.querySelector('[data-x]').click());
+    await X.sleep(150);
+  }
+  await X.sleep(1200);
+  ok('for real twice in a row, and the mic you talk with comes back', (await use()) === 'talk' && !(await st()).mode);
+  await p.evaluate(() => (window.think = 0));
+  await mic(false);
+
+  // ---- you change your mind while the song is on its way
+  for (const how of ['easy', 'real']) {
+    await p.evaluate(how => {
+      const net = G.net,
+        send = net.send.bind(net);
+      G.hold('guitar');
+      net.send = m => {
+        send(m);
+        if (m.t !== 'song') return;
+        net.send = send;
+        if (how === 'real') document.querySelector('[data-x]').click();
+        else G.hold('');
+      };
+    }, how);
+    await X.sleep(200);
+    let came = false;
+    const on = g.on;
+    g.on = m => {
+      on(m);
+      if (m.t === 'song' && m.song) came = true;
+    };
+    await pick('clementine', how);
+    await till(() => came && !song, 3000);
+    g.send({ t: 'song', s: 'saints' });
+    await till(() => song, 1000);
+    ok(`no song goes on without you (${how}), and friends can start another`, came && song?.s === 'saints', {
+      came,
+      song,
+    });
+    g.send({ t: 'stop' });
+    await till(() => !song);
+    g.on = on;
+  }
+
+  // ---- the line drops while the microphone opens
+  await p.evaluate(() => {
+    G.hold('guitar');
+    window.think = 1000;
+  });
+  await X.sleep(200);
+  await pick('clementine', 'real');
+  await p.evaluate(() => {
+    const net = G.net,
+      open = net.open;
+    net.open = () => {};
+    net.ws.close();
+    setTimeout(() => {
+      net.open = open;
+      net.open();
+    }, 1800);
+  });
+  await X.sleep(1500);
+  const alone = await st();
+  ok('the song you chose starts when your line is back', !song && alone.mode === 'real' && (await till(() => !!song)));
+  await p.evaluate(() => document.querySelector('[data-x]').click());
+  await till(() => !song);
+  await p.evaluate(() => G.hold(''));
+  await X.sleep(200);
+
   // ---- singing with nothing in your hands
   await p.evaluate(() => ((window.no = false), (window.think = 0)));
   await pick('clementine', 'real');

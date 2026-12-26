@@ -66,12 +66,7 @@ export const G = {
   chips: [],
   hushed: new Set(), // by name, because the numbers change when somebody comes back
 };
-window.G = G;
-try {
-  sessionStorage.removeItem('camp.boot'); // see boot.js
-} catch {
-  /* private window */
-}
+window.G = G; // which tells boot.js that all is well
 const ui = (G.ui = new Ui(!touch)),
   snd = (G.snd = new Sound(phone)),
   input = (G.input = new Input($('#view'), $('#stick')));

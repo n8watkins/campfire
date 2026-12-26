@@ -240,7 +240,8 @@ export class Jam {
     for (const [id, q] of this.who) if (q.inst !== undefined && q.how === 'tap') this.part(id, q.inst, q.lvl);
     if (G.ui.kind === 'play') G.ui.close();
     if (who === G.me) {
-      if (this.asked === 'tap') this.begin('tap');
+      if (this.asked === 'tap' && INST.includes(G.me.hold)) this.begin('tap');
+      else if (this.mode !== 'real') G.net.send({ t: 'stop' }); // you changed your mind before the camp had answered
       this.asked = '';
     } else if (who) {
       G.ui.say(
@@ -351,6 +352,7 @@ export class Jam {
         store.set('lvl', this.lvl);
       }
       G.ui.close();
+      if (!real && this.mode === 'real') this.leave(true); // your microphone opened while you were choosing again
       const my = (this.turn = (this.turn || 0) + 1);
       this.sound()
         .then(() => {
@@ -359,8 +361,8 @@ export class Jam {
           if (!id || real) {
             // the microphone first. The song starts for the whole camp, and you may still be reading the browser's question
             const there = this.begin(real ? 'real' : 'tap');
-            if (id) there.then(ok => ok && G.net.send({ t: 'song', s: id }));
-          } else G.net.send({ t: 'song', s: id });
+            if (id) there.then(ok => ok && this.ask(id));
+          } else this.ask(id);
         })
         .catch(() => G.ui.say("The instruments didn't load. Check your connection and try again."));
     };
@@ -368,11 +370,18 @@ export class Jam {
     const j = s.querySelector('#joinit');
     if (j) j.onclick = () => go('');
   }
+  /** ask the camp for a song. While your connection is away, the question waits */
+  ask(id) {
+    const my = this.turn;
+    if (this.G.net.up) this.G.net.send({ t: 'song', s: id });
+    else setTimeout(() => my === this.turn && !this.S && this.ask(id), 400);
+  }
   async begin(how) {
     const G = this.G,
       h = G.me.hold,
       i = INST.indexOf(h);
     if (i < 0 && how !== 'real') return;
+    if (how !== 'real' && this.mode === 'real') this.leave(true); // nothing else may take the place of an open microphone
     // sounds take a while to load and a microphone takes a while to open. You may have put the thing down by then
     const my = (this.turn = (this.turn || 0) + 1);
     try {
@@ -382,7 +391,7 @@ export class Jam {
     }
     if (my !== this.turn) return;
     if (how === 'real') {
-      if (!G.voice.music) this.talking = G.voice.live;
+      if (G.voice.use !== 'music') this.talking = G.voice.use === 'talk';
       G.voice.phones = store.get('ears') === '1';
       if (!G.voice.music || !G.voice.live)
         try {

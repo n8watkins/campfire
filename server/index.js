@@ -24,6 +24,9 @@ const WHO = process.env.IP_HEADER || (process.env.RENDER ? 'cf-connecting-ip' : 
   STRAW = 4000,
   // and at this the day is over
   END = DAY * 1.25,
+  // Messages a second that go out for one address. Passing one on is work however short it is, and all camps share one
+  // processor. Even 24 people in one house, six of them talking and every camera on, need only 13000.
+  PUTS = 16000,
   visits = new Map(),
   today = () => Math.floor(Date.now() / 864e5),
   visit = q => {
@@ -37,7 +40,18 @@ const WHO = process.env.IP_HEADER || (process.env.RENDER ? 'cf-connecting-ip' : 
     if (!v)
       visits.set(
         ip,
-        (v = { open: 0, came: 0, asked: 0, calls: 0, bytes: SHARE, sent: 0, files: 0, left: 0, day: today() }),
+        (v = {
+          open: 0,
+          came: 0,
+          asked: 0,
+          calls: 0,
+          bytes: SHARE,
+          puts: PUTS,
+          sent: 0,
+          files: 0,
+          left: 0,
+          day: today(),
+        }),
       );
     return v;
   };
@@ -194,6 +208,7 @@ wss.on('connection', ws => {
   });
   // browsers don't send these, but something on the way might. An answer to each would be free traffic for a script
   ws.on('ping', d => {
+    if (ws.v.sent > END) return ws.terminate();
     if (ws.v.bytes < 600 || ws.bufferedAmount > 1e4) return;
     ws.v.bytes -= 600;
     ws.v.sent += d.length;
@@ -216,9 +231,12 @@ wss.on('connection', ws => {
         if (tired) {
           if (!me.tired) camp.send(me, { t: 'tired' });
           me.tired = true;
-          if (v.left <= 0 || (bin && b[0] === T.AUDIO)) return;
+          // what you do still counts, and pings have to be answered, or your phone thinks it's far behind
+          if (bin && (v.left <= 0 || b[0] === T.AUDIO)) return;
         }
-        const n = camp.sent;
+        if (bin && v.puts <= 0) return;
+        const n = camp.sent,
+          k = Camp.puts;
         if (bin) camp.binary(me, b);
         else {
           const m = JSON.parse(b);
@@ -226,6 +244,7 @@ wss.on('connection', ws => {
         }
         const out = camp.sent - n; // what you say goes out once for everybody who hears it
         v.sent += out;
+        v.puts -= Camp.puts - k;
         if (tired) v.left -= out;
         return;
       }
@@ -261,6 +280,7 @@ setInterval(() => {
   last = t;
   for (const v of visits.values()) {
     v.bytes = Math.min(SHARE, v.bytes + 90000 * dt);
+    v.puts = Math.min(PUTS, v.puts + PUTS * dt);
     const straw = STRAW * Math.max(1, v.open);
     v.left = Math.min(straw * 5, v.left + straw * dt);
   }
@@ -312,4 +332,4 @@ for (const s of ['SIGTERM', 'SIGINT'])
     server.close();
     setTimeout(() => process.exit(0), 700).unref();
   });
-export { server, camps, visits, sweep, DAY, END, FILES };
+export { server, camps, visits, sweep, DAY, END, FILES, PUTS };

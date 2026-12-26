@@ -1,8 +1,10 @@
 // The camp's rules, checked over real connections with no browser. usage: node test/server.mjs
 import { performance } from 'node:perf_hooks';
 process.env.PORT = String(9900 + (process.pid % 90));
-const { server, camps, visits, sweep, DAY, END, FILES } = await import('../server/index.js'),
+const { server, camps, visits, sweep, DAY, END, FILES, PUTS } = await import('../server/index.js'),
+  { Camp } = await import('../server/camp.js'),
   { Ghost } = await import('./ghost.mjs'),
+  { SLEN } = await import('../public/js/wire.js'),
   { PILE } = await import('../public/js/world.js'),
   { PILE_START } = await import('../public/js/rules.js');
 const url = `http://localhost:${process.env.PORT}`,
@@ -208,6 +210,29 @@ for (let i = 0; i < 40; i++) for (const g of loud) g.ws.send(big);
 await sleep(400);
 ok('or flood a camp with sound', got > 2e5 && got < 3.7e5, `${got >> 10} of 469 KB got through`);
 for (const g of [...loud, ear]) g.close();
+// the shortest pieces of sound there are: they weigh nothing, but every one has to be passed on to everybody
+const many = await Promise.all(Array.from({ length: 24 }, (_, i) => come('M' + i, { camp: 'many', ip: '9.9.9.8' }))),
+  chat = await Promise.all([come('Uma', { camp: 'chat' }), come('Vic', { camp: 'chat' })]),
+  tiny = Buffer.alloc(6, 1);
+tiny[0] = T.AUDIO;
+await sleep(200);
+const puts0 = Camp.puts,
+  said = chat[1].got.audio,
+  t0 = performance.now();
+for (let i = 0; i < 40; i++) {
+  for (const g of many) for (let k = 0; k < 8; k++) g.ws.send(tiny);
+  if (i % 2) chat[0].ws.send(talk);
+  await sleep(20);
+}
+await sleep(100);
+const passed = Camp.puts - puts0,
+  most = PUTS * (1 + (performance.now() - t0) / 1000) + 5000;
+ok(
+  'a flood of tiny messages is passed on only so fast, and friends in another camp talk on',
+  passed > PUTS / 2 && passed < most && chat[1].got.audio - said === 20,
+  `${passed} of ${40 * 8 * 24 * 23}`,
+);
+for (const g of [...many, ...chat]) g.close();
 const pinger = await come('Pinger', { camp: 'pings', ip: '9.9.9.6' });
 let pongs = 0;
 pinger.ws.on('pong', () => pongs++);
@@ -237,6 +262,20 @@ for (let i = 0; i < 40; i++) {
 }
 const more = visits.get('9.9.9.7').sent - s0;
 ok('and only a trickle more goes out for it', more < 25000, `${more} bytes in a second`);
+const pong0 = heard(spent, 'pong'),
+  pile0 = camps.get('spent').pile;
+Object.assign(spent.o, { x: PILE.x + 1, z: PILE.z });
+spent.stand?.();
+await sleep(150);
+visits.get('9.9.9.7').left = -1e5;
+spent.send({ t: 'ping', c: 1 });
+spent.send({ t: 'take' });
+await sleep(80);
+ok(
+  'with nothing left of that either, what you do still counts and your pings are answered',
+  heard(spent, 'pong') > pong0 && camps.get('spent').pile === pile0 - 1,
+);
+visits.get('9.9.9.7').left = 0;
 const visitor = (u = '/') => fetch(url + u, { headers: { 'x-forwarded-for': '9.9.9.7' } });
 ok('friends on the same Wi-Fi can still come in', (await visitor()).status === 200);
 visits.get('9.9.9.7').files = FILES + 1;
@@ -255,6 +294,14 @@ ok(
     late.ws.readyState > 1 &&
     !late.id,
 );
+const quietOne = new WebSocket(url.replace('http', 'ws') + '/ws', { headers: { 'x-forwarded-for': '9.9.9.7' } });
+let ponged = 0;
+quietOne.on('pong', () => ponged++);
+quietOne.on('error', () => {});
+await new Promise(r => quietOne.on('open', r));
+quietOne.ping('hello?');
+await sleep(150);
+ok('also for somebody who only knocks', !ponged && quietOne.readyState > 1);
 let answers = 0;
 for (let i = 0; i < 260; i++)
   await visitor('/health').then(
@@ -267,6 +314,12 @@ sweep();
 ok('and nobody gets a fresh share by taking it slowly', (await visitor()).status === 429);
 ok('but the others carry on', friend.ws.readyState === 1);
 friend.close();
+const lone = await come('Lone', { camp: 'lone', ip: '9.9.9.10' }),
+  steps0 = visits.get('9.9.9.10').sent;
+await sleep(1000);
+const steps = visits.get('9.9.9.10').sent - steps0;
+ok('walking alone counts as well: your own steps come back to you', steps > 12 * SLEN, `${steps} bytes in a second`);
+lone.close();
 
 // ---- files
 const get = (u, h = {}) => fetch(url + u, { headers: h });
